@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from app.models.meeting import AudioAssetKind
 from app.schemas.common import ResponseModel
@@ -20,5 +21,7 @@ class AudioAssetResponse(ResponseModel):
     sample_rate: int | None
     channels: int | None
     duration_seconds: float | None
+    source_asset_id: uuid.UUID | None = None
+    metadata_json: dict[str, Any] | None = None
     uploaded_by: uuid.UUID | None
     created_at: datetime

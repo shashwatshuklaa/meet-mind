@@ -24,9 +24,11 @@ import type {
   JobStatus,
   MeetingDetail,
   ProcessingJob,
+  Transcript,
   WorkspaceRole,
 } from "../types/domain";
 import { StatusPill, type PillTone } from "./StatusPill";
+import { TranscriptPanel } from "./TranscriptPanel";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -54,6 +56,7 @@ function jobTone(status: JobStatus): PillTone {
 interface MeetingDetailViewProps {
   meeting: MeetingDetail;
   jobs: ProcessingJob[];
+  transcript: Transcript | null;
   role: WorkspaceRole;
   onBack: () => void;
   onRefresh: () => Promise<void>;
@@ -63,6 +66,7 @@ interface MeetingDetailViewProps {
 export function MeetingDetailView({
   meeting,
   jobs,
+  transcript,
   role,
   onBack,
   onRefresh,
@@ -72,6 +76,9 @@ export function MeetingDetailView({
   const isOwner = role === "owner";
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const primaryAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [currentTimeMs, setCurrentTimeMs] = useState(0);
+
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
@@ -82,6 +89,24 @@ export function MeetingDetailView({
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const originalAssets = meeting.audio_assets.filter((asset) => asset.kind === "original");
+  const primaryAsset = originalAssets[0] ?? meeting.audio_assets[0] ?? null;
+
+  function handleSeekToMs(ms: number) {
+    const audioEl = primaryAudioRef.current;
+    if (!audioEl) return;
+    audioEl.currentTime = Math.max(0, ms / 1000);
+    setCurrentTimeMs(ms);
+    if (typeof audioEl.play === "function") {
+      const promise = audioEl.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(() => {
+          // Ignore autoplay restrictions in headless/strict browser contexts.
+        });
+      }
+    }
+  }
 
   async function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -241,7 +266,7 @@ export function MeetingDetailView({
 
         <p className="section-note">
           Accepted formats: WAV, MP3, M4A, OGG, FLAC, and WebM. Files are validated by content
-          signature, stored outside the web root, and streamed via authenticated byte ranges.
+          signature and ffprobe, preserved verbatim, and streamed via authenticated byte ranges.
         </p>
 
         {uploadError && (
@@ -259,44 +284,69 @@ export function MeetingDetailView({
           <div className="empty-inline">No audio uploaded for this meeting yet.</div>
         ) : (
           <ul className="asset-list">
-            {meeting.audio_assets.map((asset) => (
-              <li key={asset.id} className="asset-card">
-                <div className="asset-card__header">
-                  <div className="asset-card__info">
-                    <FileAudio size={16} className="asset-card__icon" aria-hidden="true" />
-                    <div>
-                      <p className="asset-card__name">{asset.original_filename}</p>
-                      <p className="asset-card__meta">
-                        {asset.mime_type} · {formatBytes(asset.size_bytes)} · SHA-256{" "}
-                        <code>{asset.sha256.slice(0, 12)}</code>
-                      </p>
+            {meeting.audio_assets.map((asset) => {
+              const isPrimary = primaryAsset?.id === asset.id;
+              return (
+                <li key={asset.id} className="asset-card">
+                  <div className="asset-card__header">
+                    <div className="asset-card__info">
+                      <FileAudio size={16} className="asset-card__icon" aria-hidden="true" />
+                      <div>
+                        <p className="asset-card__name">
+                          {asset.original_filename}{" "}
+                          <span className="asset-kind-tag">{asset.kind}</span>
+                        </p>
+                        <p className="asset-card__meta">
+                          {asset.mime_type} · {formatBytes(asset.size_bytes)}
+                          {asset.sample_rate ? ` · ${asset.sample_rate} Hz` : ""}
+                          {asset.channels ? ` · ${asset.channels} ch` : ""} · SHA-256{" "}
+                          <code>{asset.sha256.slice(0, 12)}</code>
+                        </p>
+                      </div>
                     </div>
+                    {isOwner && asset.kind === "original" && (
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Delete ${asset.original_filename}`}
+                        onClick={() => handleDeleteAudio(asset.id)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
-                  {isOwner && (
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={`Delete ${asset.original_filename}`}
-                      onClick={() => handleDeleteAudio(asset.id)}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-                <audio
-                  controls
-                  preload="metadata"
-                  crossOrigin="use-credentials"
-                  className="audio-player"
-                  src={getAudioStreamUrl(meeting.id, asset.id)}
-                >
-                  Your browser does not support embedded audio playback.
-                </audio>
-              </li>
-            ))}
+                  <audio
+                    ref={isPrimary ? primaryAudioRef : undefined}
+                    controls
+                    preload="metadata"
+                    crossOrigin="use-credentials"
+                    className="audio-player"
+                    src={getAudioStreamUrl(meeting.id, asset.id)}
+                    onTimeUpdate={
+                      isPrimary
+                        ? (e) => setCurrentTimeMs(Math.round(e.currentTarget.currentTime * 1000))
+                        : undefined
+                    }
+                  >
+                    Your browser does not support embedded audio playback.
+                  </audio>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
+
+      <TranscriptPanel
+        meetingId={meeting.id}
+        transcript={transcript}
+        jobs={jobs}
+        hasAudio={originalAssets.length > 0}
+        canEdit={canEdit}
+        currentTimeMs={currentTimeMs}
+        onSeekToMs={handleSeekToMs}
+        onRefresh={onRefresh}
+      />
 
       <section className="detail-section" aria-labelledby="participants-heading">
         <h2 id="participants-heading" className="section-title">
@@ -364,8 +414,8 @@ export function MeetingDetailView({
           Processing Queue
         </h2>
         <p className="section-note">
-          Phase 1 persists durable PostgreSQL jobs only. FFmpeg normalization, TinyASR
-          transcription, and local Qwen extraction workers arrive in subsequent phases.
+          Sequential PostgreSQL worker stages: FFmpeg normalization followed by isolated TinyASR
+          transcription. AI extraction and search belong to later phases.
         </p>
 
         {jobs.length === 0 ? (

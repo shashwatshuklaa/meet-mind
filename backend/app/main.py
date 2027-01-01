@@ -16,6 +16,8 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.meetings import router as meetings_router
+from app.api.routes.speakers import router as speakers_router
+from app.api.routes.transcripts import router as transcripts_router
 from app.api.routes.workspaces import router as workspaces_router
 from app.core.config import get_settings
 from app.core.errors import AppError, error_envelope
@@ -125,6 +127,8 @@ def create_app() -> FastAPI:
     app.include_router(meetings_router, prefix=api_prefix)
     app.include_router(audio_router, prefix=api_prefix)
     app.include_router(jobs_router, prefix=api_prefix)
+    app.include_router(transcripts_router, prefix=api_prefix)
+    app.include_router(speakers_router, prefix=api_prefix)
     app.include_router(audit_router, prefix=api_prefix)
     return app
 

@@ -79,8 +79,68 @@ export interface AudioAsset {
   sample_rate: number | null;
   channels: number | null;
   duration_seconds: number | null;
+  source_asset_id?: string | null;
+  metadata_json?: Record<string, unknown> | null;
   uploaded_by: string | null;
   created_at: string;
+}
+
+export interface WordTimestamp {
+  text: string;
+  start_ms: number;
+  end_ms: number;
+  join?: boolean;
+}
+
+export interface Speaker {
+  id: string;
+  meeting_id: string;
+  participant_id: string | null;
+  label: string;
+  color_token: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SegmentSpeaker {
+  speaker_id: string | null;
+  label: string | null;
+  color_token: string | null;
+  source: "auto_channel" | "manual";
+  assigned_by: string | null;
+  assigned_at: string;
+}
+
+export interface TranscriptSegment {
+  id: string;
+  transcript_id: string;
+  segment_index: number;
+  start_ms: number;
+  end_ms: number;
+  raw_text: string;
+  display_text: string;
+  channel: number | null;
+  is_overlap: boolean;
+  words: WordTimestamp[] | null;
+  speaker: SegmentSpeaker | null;
+  updated_at: string;
+}
+
+export interface Transcript {
+  id: string;
+  meeting_id: string;
+  audio_asset_id: string | null;
+  version: number;
+  source: "tinyasr" | "user_edited";
+  language: string;
+  model_version: string | null;
+  duration_seconds: number | null;
+  is_active: boolean;
+  metadata_json: Record<string, unknown> | null;
+  created_at: string;
+  segments: TranscriptSegment[];
+  speakers: Speaker[];
+  available_versions: number[];
 }
 
 export interface Meeting {

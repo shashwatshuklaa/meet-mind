@@ -22,6 +22,7 @@ from app.core.errors import AppError
 from app.db.session import get_db_session
 from app.models.meeting import AudioAsset
 from app.schemas.audio import AudioAssetResponse
+from app.services.audio_processing import AudioProcessingError, inspect_audio_file
 from app.services.audit import record_audit_event
 from app.services.jobs import enqueue_job
 from app.services.storage import (
@@ -100,6 +101,20 @@ def upload_audio(
         allowed_extensions=settings.audio_allowed_extensions_set,
     )
 
+    try:
+        inspection = inspect_audio_file(
+            storage.resolve_safe_path(stored.storage_key),
+            ffprobe_bin=settings.ffprobe_bin,
+            timeout_seconds=settings.audio_probe_timeout_seconds,
+            max_duration_seconds=settings.audio_max_duration_seconds,
+        )
+    except AudioProcessingError as exc:
+        try:
+            storage.delete(stored.storage_key)
+        except Exception:
+            logger.warning("Failed to remove rejected audio upload after probe error.")
+        raise exc.to_app_error() from exc
+
     asset = AudioAsset(
         id=asset_id,
         workspace_id=workspace.id,
@@ -110,6 +125,10 @@ def upload_audio(
         sha256=stored.sha256,
         mime_type=stored.mime_type,
         size_bytes=stored.size_bytes,
+        sample_rate=inspection.sample_rate,
+        channels=inspection.channels,
+        duration_seconds=inspection.duration_seconds,
+        metadata_json=inspection.to_metadata(),
         uploaded_by=auth.user.id,
     )
     try:

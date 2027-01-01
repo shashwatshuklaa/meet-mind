@@ -29,6 +29,9 @@ package = false
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "native: tests requiring locally installed libtinyasr.so, ASR model, and Silero VAD",
+]
 
 [tool.ruff]
 target-version = "py313"

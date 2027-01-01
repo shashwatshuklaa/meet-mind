@@ -7,7 +7,11 @@ import type {
   Member,
   Participant,
   ProcessingJob,
+  SegmentSpeaker,
   SessionInfo,
+  Speaker,
+  Transcript,
+  TranscriptSegment,
   Workspace,
   WorkspaceRole,
 } from "../types/domain";
@@ -405,4 +409,84 @@ export function retryJob(jobId: string): Promise<ProcessingJob> {
 
 export function cancelJob(jobId: string): Promise<ProcessingJob> {
   return apiRequest<ProcessingJob>(`/jobs/${jobId}/cancel`, { method: "POST" }, true);
+}
+
+// Transcripts & Speakers
+export function getMeetingTranscript(meetingId: string): Promise<Transcript | null> {
+  return apiRequest<Transcript | null>(`/meetings/${meetingId}/transcript`);
+}
+
+export function triggerTranscription(meetingId: string): Promise<ProcessingJob> {
+  return apiRequest<ProcessingJob>(`/meetings/${meetingId}/transcribe`, { method: "POST" }, true);
+}
+
+export function updateTranscriptSegment(
+  meetingId: string,
+  segmentId: string,
+  displayText: string,
+): Promise<TranscriptSegment> {
+  return apiRequest<TranscriptSegment>(
+    `/meetings/${meetingId}/transcript/segments/${segmentId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ display_text: displayText }),
+    },
+    true,
+  );
+}
+
+export function createSpeaker(
+  meetingId: string,
+  payload: { label: string; color_token?: string },
+): Promise<Speaker> {
+  return apiRequest<Speaker>(
+    `/meetings/${meetingId}/speakers`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function updateSpeaker(
+  meetingId: string,
+  speakerId: string,
+  payload: { label: string },
+): Promise<Speaker> {
+  return apiRequest<Speaker>(
+    `/meetings/${meetingId}/speakers/${speakerId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function deleteSpeaker(meetingId: string, speakerId: string): Promise<void> {
+  return apiRequest<void>(
+    `/meetings/${meetingId}/speakers/${speakerId}`,
+    { method: "DELETE" },
+    true,
+  );
+}
+
+export function assignSegmentSpeaker(
+  meetingId: string,
+  segmentId: string,
+  speakerId: string | null,
+): Promise<SegmentSpeaker> {
+  return apiRequest<SegmentSpeaker>(
+    `/meetings/${meetingId}/segments/${segmentId}/speaker`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ speaker_id: speakerId }),
+    },
+    true,
+  );
 }

@@ -53,6 +53,24 @@ class Settings(BaseSettings):
     job_default_lease_seconds: int = Field(default=120, ge=10, le=3600)
     job_default_max_attempts: int = Field(default=3, ge=1, le=10)
 
+    # Audio inspection, preprocessing & chunking (FFmpeg / ffprobe)
+    ffmpeg_bin: str = Field(default="ffmpeg", min_length=1, max_length=255)
+    ffprobe_bin: str = Field(default="ffprobe", min_length=1, max_length=255)
+    audio_max_duration_seconds: int = Field(default=7200, ge=10, le=28800)
+    audio_probe_timeout_seconds: int = Field(default=30, ge=5, le=300)
+    audio_preprocess_timeout_seconds: int = Field(default=300, ge=10, le=1800)
+    audio_enable_dynaudnorm: bool = True
+    audio_stereo_correlation_threshold: float = Field(default=0.85, ge=0.0, le=1.0)
+    audio_chunk_target_seconds: int = Field(default=60, ge=5, le=300)
+    audio_chunk_max_seconds: int = Field(default=75, ge=10, le=600)
+
+    # TinyASR native C API v10 (isolated subprocess)
+    tinyasr_lib_path: str | None = None
+    tinyasr_model_path: str | None = None
+    tinyasr_vad_path: str | None = None
+    tinyasr_threads: int = Field(default=2, ge=1, le=16)
+    tinyasr_subprocess_timeout_seconds: int = Field(default=600, ge=10, le=3600)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:
