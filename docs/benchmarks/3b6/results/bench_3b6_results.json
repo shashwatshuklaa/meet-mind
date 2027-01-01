@@ -1,0 +1,2277 @@
+{
+  "timestamp": "2027-01-01T17:08:57.586532+00:00",
+  "environment": {
+    "ollama_embed_model": "nomic-embed-text:latest",
+    "embedding_dim": 768,
+    "embedding_version": "nomic-embed-text-v1.5-d768-v1",
+    "batch_size": 16,
+    "fts_config": "english",
+    "rrf_k": 60,
+    "keep_alive_query": "0"
+  },
+  "pre_run_memory": {
+    "ollama_serve_rss_mib": 31.52,
+    "llama_server_rss_mib": null,
+    "docker_db": "95.59MiB / 512MiB (18.67%)",
+    "python_self": {
+      "VmHWM": 129.87,
+      "VmRSS": 89.03
+    },
+    "sys_mem_available_mib": 5670.9,
+    "ollama_ps": "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL"
+  },
+  "ami_indexing": [
+    {
+      "meeting_code": "ES2004a",
+      "status": "completed",
+      "chunk_count": 228,
+      "embedded_count": 172,
+      "reused_count": 0,
+      "prompt_tokens": 4500,
+      "elapsed_seconds": 6.5905,
+      "wall_seconds": 7.1438,
+      "chunks_per_sec": 24.08,
+      "tokens_per_sec": 629.92
+    },
+    {
+      "meeting_code": "IS1009a",
+      "status": "completed",
+      "chunk_count": 173,
+      "embedded_count": 133,
+      "reused_count": 0,
+      "prompt_tokens": 3311,
+      "elapsed_seconds": 5.2004,
+      "wall_seconds": 5.6585,
+      "chunks_per_sec": 23.5,
+      "tokens_per_sec": 585.14
+    },
+    {
+      "meeting_code": "TS3003a",
+      "status": "completed",
+      "chunk_count": 193,
+      "embedded_count": 153,
+      "reused_count": 0,
+      "prompt_tokens": 4176,
+      "elapsed_seconds": 6.0611,
+      "wall_seconds": 6.5733,
+      "chunks_per_sec": 23.28,
+      "tokens_per_sec": 635.3
+    }
+  ],
+  "post_index_ollama_ps": "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL",
+  "retrieval_metrics": {
+    "positive_query_count": 19,
+    "negative_query_count": 2,
+    "total_chunks": 594,
+    "total_relevant_labels": 55,
+    "aggregate_positive": {
+      "fts": {
+        "recall_5": 0.3421,
+        "recall_10": 0.3421,
+        "precision_5": 0.1789,
+        "mrr": 0.5,
+        "ndcg_10": 0.3734,
+        "zero_result": 0.4737
+      },
+      "semantic": {
+        "recall_5": 0.7763,
+        "recall_10": 0.8728,
+        "precision_5": 0.3895,
+        "mrr": 0.9198,
+        "ndcg_10": 0.8217,
+        "zero_result": 0.0
+      },
+      "hybrid": {
+        "recall_5": 0.7851,
+        "recall_10": 0.8728,
+        "precision_5": 0.4,
+        "mrr": 0.9198,
+        "ndcg_10": 0.833,
+        "zero_result": 0.0
+      }
+    },
+    "negative_zero_result_rate": {
+      "fts": 1.0,
+      "semantic": 0.0,
+      "hybrid": 0.0
+    },
+    "by_category": {
+      "exact": {
+        "fts": {
+          "recall_5": 0.7667,
+          "recall_10": 0.7667,
+          "precision_5": 0.32,
+          "mrr": 0.9,
+          "ndcg_10": 0.7818,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 0.9333,
+          "recall_10": 0.9333,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9247,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.9333,
+          "recall_10": 0.9333,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9247,
+          "zero_result": 0.0
+        }
+      },
+      "paraphrase": {
+        "fts": {
+          "recall_5": 0.0833,
+          "recall_10": 0.0833,
+          "precision_5": 0.1,
+          "mrr": 0.25,
+          "ndcg_10": 0.1234,
+          "zero_result": 0.75
+        },
+        "semantic": {
+          "recall_5": 0.5208,
+          "recall_10": 0.7292,
+          "precision_5": 0.35,
+          "mrr": 0.8333,
+          "ndcg_10": 0.6738,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.5625,
+          "recall_10": 0.7292,
+          "precision_5": 0.4,
+          "mrr": 0.8333,
+          "ndcg_10": 0.6968,
+          "zero_result": 0.0
+        }
+      },
+      "conceptual": {
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.5,
+          "recall_10": 0.6667,
+          "precision_5": 0.2667,
+          "mrr": 0.7143,
+          "ndcg_10": 0.5539,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.5,
+          "recall_10": 0.6667,
+          "precision_5": 0.2667,
+          "mrr": 0.7143,
+          "ndcg_10": 0.5539,
+          "zero_result": 0.0
+        }
+      },
+      "decision": {
+        "fts": {
+          "recall_5": 0.3611,
+          "recall_10": 0.3611,
+          "precision_5": 0.2667,
+          "mrr": 0.6667,
+          "ndcg_10": 0.4337,
+          "zero_result": 0.3333
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 0.9835,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 0.9835,
+          "zero_result": 0.0
+        }
+      },
+      "action": {
+        "fts": {
+          "recall_5": 0.625,
+          "recall_10": 0.625,
+          "precision_5": 0.3,
+          "mrr": 1.0,
+          "ndcg_10": 0.6952,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 0.75,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.8404,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.75,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9018,
+          "zero_result": 0.0
+        }
+      },
+      "speaker": {
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.3,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.3,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        }
+      },
+      "negative": {
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 0.0
+        }
+      }
+    },
+    "per_query": [
+      {
+        "id": "Q01",
+        "cat": "exact",
+        "query": "battery status display",
+        "relevant": [
+          "TS3003a:172",
+          "TS3003a:175"
+        ],
+        "fts_top5": [
+          "TS3003a:172"
+        ],
+        "sem_top5": [
+          "TS3003a:172",
+          "TS3003a:173",
+          "TS3003a:175",
+          "ES2004a:161",
+          "ES2004a:158"
+        ],
+        "hyb_top5": [
+          "TS3003a:172",
+          "TS3003a:173",
+          "TS3003a:175",
+          "ES2004a:161",
+          "ES2004a:158"
+        ],
+        "fts_top10": [
+          "TS3003a:172"
+        ],
+        "sem_top10": [
+          "TS3003a:172",
+          "TS3003a:173",
+          "TS3003a:175",
+          "ES2004a:161",
+          "ES2004a:158",
+          "ES2004a:186",
+          "ES2004a:191",
+          "IS1009a:117",
+          "ES2004a:174",
+          "IS1009a:104"
+        ],
+        "hyb_top10": [
+          "TS3003a:172",
+          "TS3003a:173",
+          "TS3003a:175",
+          "ES2004a:161",
+          "ES2004a:158",
+          "ES2004a:186",
+          "ES2004a:191",
+          "IS1009a:117",
+          "ES2004a:174",
+          "IS1009a:104"
+        ],
+        "fts": {
+          "recall_5": 0.5,
+          "recall_10": 0.5,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 0.6131471927654584,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9197207891481876,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9197207891481876,
+          "zero_result": 0.0
+        },
+        "embed_ms": 268.86,
+        "fts_ms": 3.94,
+        "vec_ms": 3.64,
+        "rrf_ms": 0.24,
+        "api_ms": 295.1
+      },
+      {
+        "id": "Q02",
+        "cat": "exact",
+        "query": "waterproof",
+        "relevant": [
+          "TS3003a:166",
+          "TS3003a:170"
+        ],
+        "fts_top5": [
+          "TS3003a:170",
+          "TS3003a:166"
+        ],
+        "sem_top5": [
+          "TS3003a:166",
+          "TS3003a:170",
+          "TS3003a:164",
+          "TS3003a:13",
+          "TS3003a:161"
+        ],
+        "hyb_top5": [
+          "TS3003a:166",
+          "TS3003a:170",
+          "TS3003a:164",
+          "TS3003a:13",
+          "TS3003a:161"
+        ],
+        "fts_top10": [
+          "TS3003a:170",
+          "TS3003a:166"
+        ],
+        "sem_top10": [
+          "TS3003a:166",
+          "TS3003a:170",
+          "TS3003a:164",
+          "TS3003a:13",
+          "TS3003a:161",
+          "ES2004a:86",
+          "ES2004a:88",
+          "IS1009a:105",
+          "IS1009a:92",
+          "TS3003a:112"
+        ],
+        "hyb_top10": [
+          "TS3003a:166",
+          "TS3003a:170",
+          "TS3003a:164",
+          "TS3003a:13",
+          "TS3003a:161",
+          "ES2004a:86",
+          "ES2004a:88",
+          "IS1009a:105",
+          "IS1009a:92",
+          "TS3003a:112"
+        ],
+        "fts": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 268.79,
+        "fts_ms": 3.74,
+        "vec_ms": 2.87,
+        "rrf_ms": 0.22,
+        "api_ms": 290.45
+      },
+      {
+        "id": "Q03",
+        "cat": "exact",
+        "query": "white board favourite animal",
+        "relevant": [
+          "ES2004a:19",
+          "TS3003a:32",
+          "TS3003a:36"
+        ],
+        "fts_top5": [
+          "IS1009a:34",
+          "ES2004a:19"
+        ],
+        "sem_top5": [
+          "ES2004a:19",
+          "IS1009a:34",
+          "TS3003a:32",
+          "TS3003a:112",
+          "TS3003a:109"
+        ],
+        "hyb_top5": [
+          "ES2004a:19",
+          "IS1009a:34",
+          "TS3003a:32",
+          "TS3003a:112",
+          "TS3003a:109"
+        ],
+        "fts_top10": [
+          "IS1009a:34",
+          "ES2004a:19"
+        ],
+        "sem_top10": [
+          "ES2004a:19",
+          "IS1009a:34",
+          "TS3003a:32",
+          "TS3003a:112",
+          "TS3003a:109",
+          "TS3003a:80",
+          "TS3003a:58",
+          "TS3003a:57",
+          "TS3003a:91",
+          "TS3003a:69"
+        ],
+        "hyb_top10": [
+          "ES2004a:19",
+          "IS1009a:34",
+          "TS3003a:32",
+          "TS3003a:112",
+          "TS3003a:109",
+          "TS3003a:80",
+          "TS3003a:58",
+          "TS3003a:57",
+          "TS3003a:91",
+          "TS3003a:69"
+        ],
+        "fts": {
+          "recall_5": 0.3333333333333333,
+          "recall_10": 0.3333333333333333,
+          "precision_5": 0.2,
+          "mrr": 0.5,
+          "ndcg_10": 0.2960819109658652,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 0.6666666666666666,
+          "recall_10": 0.6666666666666666,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.7039180890341347,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.6666666666666666,
+          "recall_10": 0.6666666666666666,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.7039180890341347,
+          "zero_result": 0.0
+        },
+        "embed_ms": 271.8,
+        "fts_ms": 3.39,
+        "vec_ms": 4.96,
+        "rrf_ms": 0.24,
+        "api_ms": 290.88
+      },
+      {
+        "id": "Q04",
+        "cat": "exact",
+        "query": "twenty five Euros selling price",
+        "relevant": [
+          "ES2004a:96",
+          "IS1009a:56",
+          "TS3003a:114"
+        ],
+        "fts_top5": [
+          "TS3003a:114",
+          "ES2004a:96",
+          "IS1009a:56"
+        ],
+        "sem_top5": [
+          "ES2004a:96",
+          "IS1009a:56",
+          "TS3003a:114",
+          "ES2004a:184",
+          "ES2004a:117"
+        ],
+        "hyb_top5": [
+          "ES2004a:96",
+          "TS3003a:114",
+          "IS1009a:56",
+          "ES2004a:184",
+          "ES2004a:117"
+        ],
+        "fts_top10": [
+          "TS3003a:114",
+          "ES2004a:96",
+          "IS1009a:56"
+        ],
+        "sem_top10": [
+          "ES2004a:96",
+          "IS1009a:56",
+          "TS3003a:114",
+          "ES2004a:184",
+          "ES2004a:117",
+          "IS1009a:83",
+          "IS1009a:59",
+          "ES2004a:107",
+          "IS1009a:62",
+          "ES2004a:99"
+        ],
+        "hyb_top10": [
+          "ES2004a:96",
+          "TS3003a:114",
+          "IS1009a:56",
+          "ES2004a:184",
+          "ES2004a:117",
+          "IS1009a:83",
+          "IS1009a:59",
+          "ES2004a:107",
+          "IS1009a:62",
+          "ES2004a:99"
+        ],
+        "fts": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 271.82,
+        "fts_ms": 3.9,
+        "vec_ms": 3.54,
+        "rrf_ms": 0.24,
+        "api_ms": 287.55
+      },
+      {
+        "id": "Q05",
+        "cat": "exact",
+        "query": "large print button older generation",
+        "relevant": [
+          "ES2004a:186"
+        ],
+        "fts_top5": [
+          "ES2004a:186"
+        ],
+        "sem_top5": [
+          "ES2004a:186",
+          "ES2004a:161",
+          "ES2004a:191",
+          "ES2004a:147",
+          "ES2004a:158"
+        ],
+        "hyb_top5": [
+          "ES2004a:186",
+          "ES2004a:161",
+          "ES2004a:191",
+          "ES2004a:147",
+          "ES2004a:158"
+        ],
+        "fts_top10": [
+          "ES2004a:186"
+        ],
+        "sem_top10": [
+          "ES2004a:186",
+          "ES2004a:161",
+          "ES2004a:191",
+          "ES2004a:147",
+          "ES2004a:158",
+          "ES2004a:164",
+          "TS3003a:31",
+          "IS1009a:20",
+          "IS1009a:69",
+          "ES2004a:171"
+        ],
+        "hyb_top10": [
+          "ES2004a:186",
+          "ES2004a:161",
+          "ES2004a:191",
+          "ES2004a:147",
+          "ES2004a:158",
+          "ES2004a:164",
+          "TS3003a:31",
+          "IS1009a:20",
+          "IS1009a:69",
+          "ES2004a:171"
+        ],
+        "fts": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 269.1,
+        "fts_ms": 2.96,
+        "vec_ms": 4.49,
+        "rrf_ms": 0.61,
+        "api_ms": 290.39
+      },
+      {
+        "id": "Q06",
+        "cat": "paraphrase",
+        "query": "find a misplaced remote control using sound or blinking",
+        "relevant": [
+          "IS1009a:104",
+          "IS1009a:106",
+          "IS1009a:114",
+          "IS1009a:116",
+          "IS1009a:117",
+          "IS1009a:97"
+        ],
+        "fts_top5": [
+          "IS1009a:106",
+          "IS1009a:116"
+        ],
+        "sem_top5": [
+          "IS1009a:116",
+          "IS1009a:100",
+          "ES2004a:144",
+          "ES2004a:167",
+          "TS3003a:165"
+        ],
+        "hyb_top5": [
+          "IS1009a:116",
+          "IS1009a:106",
+          "IS1009a:100",
+          "ES2004a:144",
+          "ES2004a:167"
+        ],
+        "fts_top10": [
+          "IS1009a:106",
+          "IS1009a:116"
+        ],
+        "sem_top10": [
+          "IS1009a:116",
+          "IS1009a:100",
+          "ES2004a:144",
+          "ES2004a:167",
+          "TS3003a:165",
+          "IS1009a:104",
+          "IS1009a:126",
+          "IS1009a:97",
+          "ES2004a:140",
+          "IS1009a:106"
+        ],
+        "hyb_top10": [
+          "IS1009a:116",
+          "IS1009a:106",
+          "IS1009a:100",
+          "ES2004a:144",
+          "ES2004a:167",
+          "TS3003a:165",
+          "IS1009a:104",
+          "IS1009a:126",
+          "IS1009a:97",
+          "ES2004a:140"
+        ],
+        "fts": {
+          "recall_5": 0.3333333333333333,
+          "recall_10": 0.3333333333333333,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.4935232796777482,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 0.16666666666666666,
+          "recall_10": 0.6666666666666666,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 0.5933237152142,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.3333333333333333,
+          "recall_10": 0.6666666666666666,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.6854831540674774,
+          "zero_result": 0.0
+        },
+        "embed_ms": 276.64,
+        "fts_ms": 4.71,
+        "vec_ms": 4.35,
+        "rrf_ms": 0.3,
+        "api_ms": 291.17
+      },
+      {
+        "id": "Q07",
+        "cat": "paraphrase",
+        "query": "resist dropping damage and liquid spills",
+        "relevant": [
+          "TS3003a:161",
+          "TS3003a:164",
+          "TS3003a:166",
+          "TS3003a:170"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "TS3003a:165",
+          "TS3003a:13",
+          "TS3003a:170",
+          "ES2004a:191",
+          "IS1009a:97"
+        ],
+        "hyb_top5": [
+          "TS3003a:165",
+          "TS3003a:13",
+          "TS3003a:170",
+          "ES2004a:191",
+          "IS1009a:97"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "TS3003a:165",
+          "TS3003a:13",
+          "TS3003a:170",
+          "ES2004a:191",
+          "IS1009a:97",
+          "TS3003a:53",
+          "IS1009a:111",
+          "TS3003a:155",
+          "IS1009a:117",
+          "IS1009a:104"
+        ],
+        "hyb_top10": [
+          "TS3003a:165",
+          "TS3003a:13",
+          "TS3003a:170",
+          "ES2004a:191",
+          "IS1009a:97",
+          "TS3003a:53",
+          "IS1009a:111",
+          "TS3003a:155",
+          "IS1009a:117",
+          "IS1009a:104"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.25,
+          "recall_10": 0.25,
+          "precision_5": 0.2,
+          "mrr": 0.3333333333333333,
+          "ndcg_10": 0.19519002499605084,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.25,
+          "recall_10": 0.25,
+          "precision_5": 0.2,
+          "mrr": 0.3333333333333333,
+          "ndcg_10": 0.19519002499605084,
+          "zero_result": 0.0
+        },
+        "embed_ms": 272.86,
+        "fts_ms": 3.28,
+        "vec_ms": 3.7,
+        "rrf_ms": 0.22,
+        "api_ms": 287.22
+      },
+      {
+        "id": "Q08",
+        "cat": "paraphrase",
+        "query": "LCD screen option for menu navigation",
+        "relevant": [
+          "ES2004a:158",
+          "ES2004a:161",
+          "ES2004a:184"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "ES2004a:161",
+          "ES2004a:158",
+          "ES2004a:174",
+          "ES2004a:159",
+          "ES2004a:191"
+        ],
+        "hyb_top5": [
+          "ES2004a:161",
+          "ES2004a:158",
+          "ES2004a:174",
+          "ES2004a:159",
+          "ES2004a:191"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "ES2004a:161",
+          "ES2004a:158",
+          "ES2004a:174",
+          "ES2004a:159",
+          "ES2004a:191",
+          "ES2004a:162",
+          "ES2004a:186",
+          "TS3003a:138",
+          "ES2004a:184",
+          "IS1009a:6"
+        ],
+        "hyb_top10": [
+          "ES2004a:161",
+          "ES2004a:158",
+          "ES2004a:174",
+          "ES2004a:159",
+          "ES2004a:191",
+          "ES2004a:162",
+          "ES2004a:186",
+          "TS3003a:138",
+          "ES2004a:184",
+          "IS1009a:6"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.6666666666666666,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9066276098484507,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.6666666666666666,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.9066276098484507,
+          "zero_result": 0.0
+        },
+        "embed_ms": 272.82,
+        "fts_ms": 3.69,
+        "vec_ms": 3.83,
+        "rrf_ms": 0.23,
+        "api_ms": 283.82
+      },
+      {
+        "id": "Q09",
+        "cat": "paraphrase",
+        "query": "lightweight molded plastic shell instead of metal",
+        "relevant": [
+          "ES2004a:204",
+          "ES2004a:215",
+          "ES2004a:219"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "ES2004a:204",
+          "ES2004a:215",
+          "ES2004a:219",
+          "IS1009a:92",
+          "ES2004a:191"
+        ],
+        "hyb_top5": [
+          "ES2004a:204",
+          "ES2004a:215",
+          "ES2004a:219",
+          "IS1009a:92",
+          "ES2004a:191"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "ES2004a:204",
+          "ES2004a:215",
+          "ES2004a:219",
+          "IS1009a:92",
+          "ES2004a:191",
+          "TS3003a:13",
+          "IS1009a:97",
+          "ES2004a:210",
+          "ES2004a:112",
+          "IS1009a:34"
+        ],
+        "hyb_top10": [
+          "ES2004a:204",
+          "ES2004a:215",
+          "ES2004a:219",
+          "IS1009a:92",
+          "ES2004a:191",
+          "TS3003a:13",
+          "IS1009a:97",
+          "ES2004a:210",
+          "ES2004a:112",
+          "IS1009a:34"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 277.28,
+        "fts_ms": 3.34,
+        "vec_ms": 3.51,
+        "rrf_ms": 0.24,
+        "api_ms": 287.66
+      },
+      {
+        "id": "Q10",
+        "cat": "conceptual",
+        "query": "difficulty for elderly grandparents using phone menus",
+        "relevant": [
+          "ES2004a:164",
+          "ES2004a:171",
+          "ES2004a:181",
+          "ES2004a:186"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "ES2004a:164",
+          "ES2004a:174",
+          "ES2004a:161",
+          "ES2004a:170",
+          "ES2004a:186"
+        ],
+        "hyb_top5": [
+          "ES2004a:164",
+          "ES2004a:174",
+          "ES2004a:161",
+          "ES2004a:170",
+          "ES2004a:186"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "ES2004a:164",
+          "ES2004a:174",
+          "ES2004a:161",
+          "ES2004a:170",
+          "ES2004a:186",
+          "ES2004a:158",
+          "ES2004a:191",
+          "IS1009a:100",
+          "ES2004a:147",
+          "IS1009a:97"
+        ],
+        "hyb_top10": [
+          "ES2004a:164",
+          "ES2004a:174",
+          "ES2004a:161",
+          "ES2004a:170",
+          "ES2004a:186",
+          "ES2004a:158",
+          "ES2004a:191",
+          "IS1009a:100",
+          "ES2004a:147",
+          "IS1009a:97"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.5,
+          "recall_10": 0.5,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.5413996682199069,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.5,
+          "recall_10": 0.5,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.5413996682199069,
+          "zero_result": 0.0
+        },
+        "embed_ms": 274.43,
+        "fts_ms": 3.17,
+        "vec_ms": 3.21,
+        "rrf_ms": 0.23,
+        "api_ms": 289.34
+      },
+      {
+        "id": "Q11",
+        "cat": "conceptual",
+        "query": "device controlling multiple household appliances",
+        "relevant": [
+          "IS1009a:73",
+          "IS1009a:77"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "IS1009a:77",
+          "TS3003a:138",
+          "TS3003a:136",
+          "IS1009a:73",
+          "TS3003a:147"
+        ],
+        "hyb_top5": [
+          "IS1009a:77",
+          "TS3003a:138",
+          "TS3003a:136",
+          "IS1009a:73",
+          "TS3003a:147"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "IS1009a:77",
+          "TS3003a:138",
+          "TS3003a:136",
+          "IS1009a:73",
+          "TS3003a:147",
+          "ES2004a:144",
+          "ES2004a:191",
+          "ES2004a:219",
+          "ES2004a:16",
+          "ES2004a:158"
+        ],
+        "hyb_top10": [
+          "IS1009a:77",
+          "TS3003a:138",
+          "TS3003a:136",
+          "IS1009a:73",
+          "TS3003a:147",
+          "ES2004a:144",
+          "ES2004a:191",
+          "ES2004a:219",
+          "ES2004a:16",
+          "ES2004a:158"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.8772153153380493,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.8772153153380493,
+          "zero_result": 0.0
+        },
+        "embed_ms": 270.54,
+        "fts_ms": 3.12,
+        "vec_ms": 4.85,
+        "rrf_ms": 0.43,
+        "api_ms": 292.85
+      },
+      {
+        "id": "Q12",
+        "cat": "conceptual",
+        "query": "component cost increasing manufacturing expense",
+        "relevant": [
+          "ES2004a:184",
+          "ES2004a:197",
+          "TS3003a:155",
+          "TS3003a:175"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "ES2004a:114",
+          "TS3003a:114",
+          "IS1009a:59",
+          "IS1009a:150",
+          "ES2004a:117"
+        ],
+        "hyb_top5": [
+          "ES2004a:114",
+          "TS3003a:114",
+          "IS1009a:59",
+          "IS1009a:150",
+          "ES2004a:117"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "ES2004a:114",
+          "TS3003a:114",
+          "IS1009a:59",
+          "IS1009a:150",
+          "ES2004a:117",
+          "ES2004a:112",
+          "TS3003a:155",
+          "IS1009a:56",
+          "IS1009a:146",
+          "ES2004a:197"
+        ],
+        "hyb_top10": [
+          "ES2004a:114",
+          "TS3003a:114",
+          "IS1009a:59",
+          "IS1009a:150",
+          "ES2004a:117",
+          "ES2004a:112",
+          "TS3003a:155",
+          "IS1009a:56",
+          "IS1009a:146",
+          "ES2004a:197"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.0,
+          "recall_10": 0.5,
+          "precision_5": 0.0,
+          "mrr": 0.14285714285714285,
+          "ndcg_10": 0.2429718246796358,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.0,
+          "recall_10": 0.5,
+          "precision_5": 0.0,
+          "mrr": 0.14285714285714285,
+          "ndcg_10": 0.2429718246796358,
+          "zero_result": 0.0
+        },
+        "embed_ms": 270.53,
+        "fts_ms": 3.18,
+        "vec_ms": 5.0,
+        "rrf_ms": 0.4,
+        "api_ms": 290.95
+      },
+      {
+        "id": "Q13",
+        "cat": "decision",
+        "query": "selling price and fifty million euro profit aim",
+        "relevant": [
+          "ES2004a:117",
+          "ES2004a:96",
+          "IS1009a:56",
+          "TS3003a:114"
+        ],
+        "fts_top5": [
+          "TS3003a:114",
+          "ES2004a:117",
+          "IS1009a:56"
+        ],
+        "sem_top5": [
+          "ES2004a:117",
+          "IS1009a:56",
+          "TS3003a:114",
+          "IS1009a:62",
+          "ES2004a:96"
+        ],
+        "hyb_top5": [
+          "ES2004a:117",
+          "TS3003a:114",
+          "IS1009a:56",
+          "IS1009a:62",
+          "ES2004a:96"
+        ],
+        "fts_top10": [
+          "TS3003a:114",
+          "ES2004a:117",
+          "IS1009a:56"
+        ],
+        "sem_top10": [
+          "ES2004a:117",
+          "IS1009a:56",
+          "TS3003a:114",
+          "IS1009a:62",
+          "ES2004a:96",
+          "IS1009a:83",
+          "IS1009a:59",
+          "ES2004a:184",
+          "ES2004a:99",
+          "ES2004a:114"
+        ],
+        "hyb_top10": [
+          "ES2004a:117",
+          "TS3003a:114",
+          "IS1009a:56",
+          "IS1009a:62",
+          "ES2004a:96",
+          "IS1009a:83",
+          "IS1009a:59",
+          "ES2004a:184",
+          "ES2004a:99",
+          "ES2004a:114"
+        ],
+        "fts": {
+          "recall_5": 0.75,
+          "recall_10": 0.75,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 0.8318724637288826,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.8,
+          "mrr": 1.0,
+          "ndcg_10": 0.9828920819566879,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.8,
+          "mrr": 1.0,
+          "ndcg_10": 0.9828920819566879,
+          "zero_result": 0.0
+        },
+        "embed_ms": 271.85,
+        "fts_ms": 3.24,
+        "vec_ms": 4.46,
+        "rrf_ms": 0.42,
+        "api_ms": 289.41
+      },
+      {
+        "id": "Q14",
+        "cat": "decision",
+        "query": "light sensor activating locator signal when hidden",
+        "relevant": [
+          "IS1009a:117",
+          "IS1009a:125"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "IS1009a:117",
+          "IS1009a:125",
+          "IS1009a:104",
+          "IS1009a:111",
+          "IS1009a:113"
+        ],
+        "hyb_top5": [
+          "IS1009a:117",
+          "IS1009a:125",
+          "IS1009a:104",
+          "IS1009a:111",
+          "IS1009a:113"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "IS1009a:117",
+          "IS1009a:125",
+          "IS1009a:104",
+          "IS1009a:111",
+          "IS1009a:113",
+          "IS1009a:100",
+          "IS1009a:114",
+          "ES2004a:154",
+          "IS1009a:106",
+          "ES2004a:191"
+        ],
+        "hyb_top10": [
+          "IS1009a:117",
+          "IS1009a:125",
+          "IS1009a:104",
+          "IS1009a:111",
+          "IS1009a:113",
+          "IS1009a:100",
+          "IS1009a:114",
+          "ES2004a:154",
+          "IS1009a:106",
+          "ES2004a:191"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 276.71,
+        "fts_ms": 2.72,
+        "vec_ms": 3.96,
+        "rrf_ms": 0.24,
+        "api_ms": 293.73
+      },
+      {
+        "id": "Q15",
+        "cat": "decision",
+        "query": "production cost twelve fifty euro half selling price",
+        "relevant": [
+          "ES2004a:114",
+          "ES2004a:117",
+          "TS3003a:114"
+        ],
+        "fts_top5": [
+          "TS3003a:114"
+        ],
+        "sem_top5": [
+          "ES2004a:114",
+          "TS3003a:114",
+          "IS1009a:59",
+          "ES2004a:117",
+          "IS1009a:56"
+        ],
+        "hyb_top5": [
+          "TS3003a:114",
+          "ES2004a:114",
+          "IS1009a:59",
+          "ES2004a:117",
+          "IS1009a:56"
+        ],
+        "fts_top10": [
+          "TS3003a:114"
+        ],
+        "sem_top10": [
+          "ES2004a:114",
+          "TS3003a:114",
+          "IS1009a:59",
+          "ES2004a:117",
+          "IS1009a:56",
+          "IS1009a:83",
+          "ES2004a:184",
+          "ES2004a:96",
+          "IS1009a:62",
+          "ES2004a:107"
+        ],
+        "hyb_top10": [
+          "TS3003a:114",
+          "ES2004a:114",
+          "IS1009a:59",
+          "ES2004a:117",
+          "IS1009a:56",
+          "IS1009a:83",
+          "ES2004a:184",
+          "ES2004a:96",
+          "IS1009a:62",
+          "ES2004a:107"
+        ],
+        "fts": {
+          "recall_5": 0.3333333333333333,
+          "recall_10": 0.3333333333333333,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 0.46927872602275644,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 0.9674679834891693,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.6,
+          "mrr": 1.0,
+          "ndcg_10": 0.9674679834891693,
+          "zero_result": 0.0
+        },
+        "embed_ms": 275.83,
+        "fts_ms": 3.93,
+        "vec_ms": 3.94,
+        "rrf_ms": 0.24,
+        "api_ms": 291.12
+      },
+      {
+        "id": "Q16",
+        "cat": "action",
+        "query": "working design and functional design next meeting",
+        "relevant": [
+          "IS1009a:140",
+          "IS1009a:144",
+          "IS1009a:145",
+          "IS1009a:146"
+        ],
+        "fts_top5": [
+          "IS1009a:140"
+        ],
+        "sem_top5": [
+          "IS1009a:140",
+          "IS1009a:26",
+          "IS1009a:147",
+          "TS3003a:25",
+          "IS1009a:145"
+        ],
+        "hyb_top5": [
+          "IS1009a:140",
+          "IS1009a:26",
+          "IS1009a:147",
+          "TS3003a:25",
+          "IS1009a:145"
+        ],
+        "fts_top10": [
+          "IS1009a:140"
+        ],
+        "sem_top10": [
+          "IS1009a:140",
+          "IS1009a:26",
+          "IS1009a:147",
+          "TS3003a:25",
+          "IS1009a:145",
+          "IS1009a:146",
+          "ES2004a:209",
+          "IS1009a:144",
+          "ES2004a:16",
+          "IS1009a:157"
+        ],
+        "hyb_top10": [
+          "IS1009a:140",
+          "IS1009a:26",
+          "IS1009a:147",
+          "TS3003a:25",
+          "IS1009a:145",
+          "IS1009a:146",
+          "ES2004a:209",
+          "IS1009a:144",
+          "ES2004a:16",
+          "IS1009a:157"
+        ],
+        "fts": {
+          "recall_5": 0.25,
+          "recall_10": 0.25,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 0.3903800499921017,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 0.5,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.8036070421010475,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.5,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.8036070421010475,
+          "zero_result": 0.0
+        },
+        "embed_ms": 273.01,
+        "fts_ms": 3.36,
+        "vec_ms": 3.54,
+        "rrf_ms": 0.24,
+        "api_ms": 292.2
+      },
+      {
+        "id": "Q17",
+        "cat": "action",
+        "query": "put meeting minutes in the project folder",
+        "relevant": [
+          "TS3003a:170",
+          "TS3003a:186"
+        ],
+        "fts_top5": [
+          "TS3003a:186",
+          "TS3003a:170"
+        ],
+        "sem_top5": [
+          "TS3003a:186",
+          "TS3003a:29",
+          "TS3003a:10",
+          "TS3003a:170",
+          "IS1009a:140"
+        ],
+        "hyb_top5": [
+          "TS3003a:186",
+          "TS3003a:170",
+          "TS3003a:29",
+          "TS3003a:10",
+          "IS1009a:140"
+        ],
+        "fts_top10": [
+          "TS3003a:186",
+          "TS3003a:170"
+        ],
+        "sem_top10": [
+          "TS3003a:186",
+          "TS3003a:29",
+          "TS3003a:10",
+          "TS3003a:170",
+          "IS1009a:140",
+          "ES2004a:14",
+          "TS3003a:25",
+          "ES2004a:209",
+          "IS1009a:14",
+          "IS1009a:18"
+        ],
+        "hyb_top10": [
+          "TS3003a:186",
+          "TS3003a:170",
+          "TS3003a:29",
+          "TS3003a:10",
+          "IS1009a:140",
+          "ES2004a:14",
+          "TS3003a:25",
+          "ES2004a:209",
+          "IS1009a:14",
+          "IS1009a:18"
+        ],
+        "fts": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 0.8772153153380493,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 271.17,
+        "fts_ms": 2.72,
+        "vec_ms": 3.32,
+        "rrf_ms": 0.26,
+        "api_ms": 293.07
+      },
+      {
+        "id": "Q18",
+        "cat": "speaker",
+        "query": "battery level indicator cost",
+        "relevant": [
+          "TS3003a:172",
+          "TS3003a:175"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "TS3003a:172",
+          "TS3003a:175",
+          "TS3003a:72",
+          "TS3003a:179",
+          "TS3003a:126"
+        ],
+        "hyb_top5": [
+          "TS3003a:172",
+          "TS3003a:175",
+          "TS3003a:72",
+          "TS3003a:179",
+          "TS3003a:126"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "TS3003a:172",
+          "TS3003a:175",
+          "TS3003a:72",
+          "TS3003a:179",
+          "TS3003a:126",
+          "TS3003a:189",
+          "TS3003a:118",
+          "TS3003a:62",
+          "TS3003a:136",
+          "TS3003a:165"
+        ],
+        "hyb_top10": [
+          "TS3003a:172",
+          "TS3003a:175",
+          "TS3003a:72",
+          "TS3003a:179",
+          "TS3003a:126",
+          "TS3003a:189",
+          "TS3003a:118",
+          "TS3003a:62",
+          "TS3003a:136",
+          "TS3003a:165"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.4,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 270.68,
+        "fts_ms": 3.63,
+        "vec_ms": 3.59,
+        "rrf_ms": 0.17,
+        "api_ms": 292.2
+      },
+      {
+        "id": "Q19",
+        "cat": "speaker",
+        "query": "how to sell remote controls",
+        "relevant": [
+          "IS1009a:9"
+        ],
+        "fts_top5": [],
+        "sem_top5": [
+          "IS1009a:9",
+          "IS1009a:33",
+          "IS1009a:150",
+          "IS1009a:62",
+          "IS1009a:87"
+        ],
+        "hyb_top5": [
+          "IS1009a:9",
+          "IS1009a:33",
+          "IS1009a:150",
+          "IS1009a:62",
+          "IS1009a:87"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "IS1009a:9",
+          "IS1009a:33",
+          "IS1009a:150",
+          "IS1009a:62",
+          "IS1009a:87",
+          "IS1009a:116",
+          "IS1009a:97",
+          "IS1009a:35",
+          "IS1009a:39",
+          "IS1009a:60"
+        ],
+        "hyb_top10": [
+          "IS1009a:9",
+          "IS1009a:33",
+          "IS1009a:150",
+          "IS1009a:62",
+          "IS1009a:87",
+          "IS1009a:116",
+          "IS1009a:97",
+          "IS1009a:35",
+          "IS1009a:39",
+          "IS1009a:60"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 1.0,
+          "recall_10": 1.0,
+          "precision_5": 0.2,
+          "mrr": 1.0,
+          "ndcg_10": 1.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 269.88,
+        "fts_ms": 3.54,
+        "vec_ms": 2.44,
+        "rrf_ms": 0.21,
+        "api_ms": 289.78
+      },
+      {
+        "id": "Q20",
+        "cat": "negative",
+        "query": "Kubernetes cluster autoscaling configuration",
+        "relevant": [],
+        "fts_top5": [],
+        "sem_top5": [
+          "ES2004a:174",
+          "IS1009a:6",
+          "ES2004a:124",
+          "ES2004a:191",
+          "ES2004a:144"
+        ],
+        "hyb_top5": [
+          "ES2004a:174",
+          "IS1009a:6",
+          "ES2004a:124",
+          "ES2004a:191",
+          "ES2004a:144"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "ES2004a:174",
+          "IS1009a:6",
+          "ES2004a:124",
+          "ES2004a:191",
+          "ES2004a:144",
+          "TS3003a:13",
+          "ES2004a:154",
+          "IS1009a:56",
+          "ES2004a:188",
+          "IS1009a:92"
+        ],
+        "hyb_top10": [
+          "ES2004a:174",
+          "IS1009a:6",
+          "ES2004a:124",
+          "ES2004a:191",
+          "ES2004a:144",
+          "TS3003a:13",
+          "ES2004a:154",
+          "IS1009a:56",
+          "ES2004a:188",
+          "IS1009a:92"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 273.73,
+        "fts_ms": 3.5,
+        "vec_ms": 4.38,
+        "rrf_ms": 0.24,
+        "api_ms": 291.42
+      },
+      {
+        "id": "Q21",
+        "cat": "negative",
+        "query": "quarterly payroll tax withholding deadline",
+        "relevant": [],
+        "fts_top5": [],
+        "sem_top5": [
+          "IS1009a:140",
+          "ES2004a:209",
+          "TS3003a:114",
+          "IS1009a:34",
+          "ES2004a:184"
+        ],
+        "hyb_top5": [
+          "IS1009a:140",
+          "ES2004a:209",
+          "TS3003a:114",
+          "IS1009a:34",
+          "ES2004a:184"
+        ],
+        "fts_top10": [],
+        "sem_top10": [
+          "IS1009a:140",
+          "ES2004a:209",
+          "TS3003a:114",
+          "IS1009a:34",
+          "ES2004a:184",
+          "IS1009a:152",
+          "TS3003a:53",
+          "IS1009a:56",
+          "ES2004a:16",
+          "TS3003a:186"
+        ],
+        "hyb_top10": [
+          "IS1009a:140",
+          "ES2004a:209",
+          "TS3003a:114",
+          "IS1009a:34",
+          "ES2004a:184",
+          "IS1009a:152",
+          "TS3003a:53",
+          "IS1009a:56",
+          "ES2004a:16",
+          "TS3003a:186"
+        ],
+        "fts": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 1.0
+        },
+        "semantic": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 0.0
+        },
+        "hybrid": {
+          "recall_5": 0.0,
+          "recall_10": 0.0,
+          "precision_5": 0.0,
+          "mrr": 0.0,
+          "ndcg_10": 0.0,
+          "zero_result": 0.0
+        },
+        "embed_ms": 272.25,
+        "fts_ms": 3.5,
+        "vec_ms": 4.67,
+        "rrf_ms": 0.32,
+        "api_ms": 290.55
+      }
+    ]
+  },
+  "latency_ms": {
+    "cold_query_embed": 268.86,
+    "query_embed_all": {
+      "min": 268.79,
+      "p50": 271.85,
+      "p95": 276.71,
+      "max": 277.28,
+      "mean": 272.41
+    },
+    "query_embed_after_first": {
+      "min": 268.79,
+      "p50": 271.85,
+      "p95": 276.71,
+      "max": 277.28,
+      "mean": 272.59
+    },
+    "fts_sql": {
+      "min": 2.72,
+      "p50": 3.39,
+      "p95": 3.94,
+      "max": 4.71,
+      "mean": 3.46
+    },
+    "vector_sql": {
+      "min": 2.44,
+      "p50": 3.83,
+      "p95": 4.96,
+      "max": 5.0,
+      "mean": 3.92
+    },
+    "rrf_fusion": {
+      "min": 0.17,
+      "p50": 0.24,
+      "p95": 0.43,
+      "max": 0.61,
+      "mean": 0.28
+    },
+    "full_api_all": {
+      "min": 283.82,
+      "p50": 290.88,
+      "p95": 293.73,
+      "max": 295.1,
+      "mean": 290.52
+    },
+    "full_api_after_first": {
+      "min": 283.82,
+      "p50": 290.55,
+      "p95": 293.07,
+      "max": 293.73,
+      "mean": 290.29
+    }
+  },
+  "memory_over_21_queries": [
+    {
+      "after_query": 1,
+      "ollama_serve_rss_mib": 43.56,
+      "llama_server_rss_mib": null,
+      "docker_db": "104.4MiB / 512MiB (20.39%)",
+      "python_self": {
+        "VmHWM": 159.73,
+        "VmRSS": 105.78
+      },
+      "sys_mem_available_mib": 5567.62
+    },
+    {
+      "after_query": 5,
+      "ollama_serve_rss_mib": 41.75,
+      "llama_server_rss_mib": null,
+      "docker_db": "105.3MiB / 512MiB (20.57%)",
+      "python_self": {
+        "VmHWM": 159.73,
+        "VmRSS": 105.9
+      },
+      "sys_mem_available_mib": 5558.4
+    },
+    {
+      "after_query": 10,
+      "ollama_serve_rss_mib": 41.01,
+      "llama_server_rss_mib": null,
+      "docker_db": "105.4MiB / 512MiB (20.58%)",
+      "python_self": {
+        "VmHWM": 159.73,
+        "VmRSS": 105.96
+      },
+      "sys_mem_available_mib": 5662.41
+    },
+    {
+      "after_query": 15,
+      "ollama_serve_rss_mib": 41.03,
+      "llama_server_rss_mib": null,
+      "docker_db": "105.5MiB / 512MiB (20.61%)",
+      "python_self": {
+        "VmHWM": 159.73,
+        "VmRSS": 105.97
+      },
+      "sys_mem_available_mib": 5573.79
+    },
+    {
+      "after_query": 21,
+      "ollama_serve_rss_mib": 40.55,
+      "llama_server_rss_mib": null,
+      "docker_db": "106.8MiB / 512MiB (20.85%)",
+      "python_self": {
+        "VmHWM": 159.73,
+        "VmRSS": 106.0
+      },
+      "sys_mem_available_mib": 5642.91
+    }
+  ],
+  "post_queries_ollama_ps": "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL",
+  "limit_50_api_ms": {
+    "min": 283.67,
+    "p50": 288.49,
+    "p95": 292.36,
+    "max": 292.36,
+    "mean": 288.01
+  },
+  "correctness_checks": {
+    "reindex_reuse": {
+      "reused_count": 173,
+      "embedded_count": 0
+    },
+    "stale_chunk_in_fts": true,
+    "stale_chunk_excluded_from_semantic": true,
+    "fts_fallback_mode": "fts_fallback",
+    "fts_fallback_reason": "ollama_unreachable",
+    "fts_fallback_hits": 2,
+    "cross_workspace_hits": 0
+  },
+  "live_batch16_rss_probe": {
+    "batch_size": 16,
+    "wall_seconds": 0.6085,
+    "prompt_tokens": 416,
+    "load_duration_ms": 257.855,
+    "total_duration_ms": 605.3088,
+    "peak_llama_server_rss_mib": 293.45,
+    "ollama_ps_after": "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL"
+  },
+  "synthetic_multilingual_probe": {
+    "en": {
+      "query": "database migration Friday",
+      "fts_english_match_own": true,
+      "fts_simple_match_own": true,
+      "cosine_similarities": {
+        "en": 0.7848,
+        "es": 0.5343,
+        "it": 0.5431,
+        "pt": 0.5055,
+        "hi": 0.3651
+      },
+      "top1_semantic_lang": "en"
+    },
+    "es": {
+      "query": "migraci\u00f3n viernes",
+      "fts_english_match_own": true,
+      "fts_simple_match_own": true,
+      "cosine_similarities": {
+        "en": 0.4228,
+        "es": 0.7364,
+        "it": 0.5814,
+        "pt": 0.5732,
+        "hi": 0.4148
+      },
+      "top1_semantic_lang": "es"
+    },
+    "hi": {
+      "query": "\u0921\u0947\u091f\u093e\u092c\u0947\u0938 \u092e\u093e\u0907\u0917\u094d\u0930\u0947\u0936\u0928 \u0936\u0941\u0915\u094d\u0930\u0935\u093e\u0930",
+      "fts_english_match_own": true,
+      "fts_simple_match_own": true,
+      "cosine_similarities": {
+        "en": 0.4425,
+        "es": 0.479,
+        "it": 0.4742,
+        "pt": 0.5515,
+        "hi": 0.7624
+      },
+      "top1_semantic_lang": "hi"
+    }
+  },
+  "post_ml_ollama_ps": "NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL",
+  "synthetic_scale": [
+    {
+      "target_total_chunks": 100,
+      "minor_tenant_chunks": 5,
+      "minor_returned_count": 5,
+      "sizes": {
+        "table_total": "6720 kB",
+        "table_heap": "376 kB",
+        "fts_gin": "128 kB",
+        "hnsw_idx": "2192 kB"
+      },
+      "docker_db_mem": "102.7MiB / 512MiB (20.05%)",
+      "fts_ms": {
+        "min": 1.07,
+        "p50": 1.24,
+        "p95": 2.78,
+        "max": 2.78,
+        "mean": 1.57
+      },
+      "vec_main_ms": {
+        "min": 0.95,
+        "p50": 1.24,
+        "p95": 2.24,
+        "max": 2.24,
+        "mean": 1.38
+      },
+      "vec_minor_ms": {
+        "min": 0.73,
+        "p50": 0.92,
+        "p95": 2.02,
+        "max": 2.02,
+        "mean": 1.08
+      },
+      "explain_fts": "Limit  (cost=4.86..53.29 rows=1 width=16) (actual time=0.007..0.023 rows=8 loops=1)\n  Buffers: shared hit=8\n  ->  Bitmap Heap Scan on transcript_search_chunks  (cost=4.86..53.29 rows=1 width=16) (actual time=0.007..0.022 rows=8 loops=1)\n        Recheck Cond: (workspace_id = 'c44e3ada-618a-4b40-915f-35343f3ea23a'::uuid)\n        Filter: (search_vector @@ '''cursor'' & ''pagin'''::tsquery)\n        Rows Removed by Filter: 87\n        Heap Blocks: exact=7\n        Buffers: shared hit=8\n        ->  Bitmap Index Scan on ix_search_chunks_ws_meeting_version  (cost=0.00..4.86 rows=95 width=0) (actual time=0.004..0.004 rows=95 loops=1)\n              Index Cond: (workspace_id = 'c44e3ada-618a-4b40-915f-35343f3ea23a'::uuid)\n              Buffers: shared hit=1\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.069 ms\nExecution Time: 0.028 ms",
+      "explain_hnsw_minor": "Limit  (cost=15.32..15.34 rows=5 width=24) (actual time=0.017..0.018 rows=5 loops=1)\n  Buffers: shared hit=17\n  ->  Sort  (cost=15.32..15.34 rows=5 width=24) (actual time=0.017..0.017 rows=5 loops=1)\n        Sort Key: ((embedding <=> <768-d vector>))\n        Sort Method: quicksort  Memory: 25kB\n        Buffers: shared hit=17\n        ->  Index Scan using ix_search_chunks_ws_meeting_version on transcript_search_chunks  (cost=0.15..15.27 rows=5 width=24) (actual time=0.008..0.015 rows=5 loops=1)\n              Index Cond: (workspace_id = 'be783ab1-7514-485f-a69a-1511c503c729'::uuid)\n              Filter: ((NOT embedding_stale) AND (embedding IS NOT NULL))\n              Buffers: shared hit=17\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.056 ms\nExecution Time: 0.024 ms"
+    },
+    {
+      "target_total_chunks": 1000,
+      "minor_tenant_chunks": 50,
+      "minor_returned_count": 40,
+      "sizes": {
+        "table_total": "15 MB",
+        "table_heap": "872 kB",
+        "fts_gin": "320 kB",
+        "hnsw_idx": "5792 kB"
+      },
+      "docker_db_mem": "103.9MiB / 512MiB (20.29%)",
+      "fts_ms": {
+        "min": 2.22,
+        "p50": 2.74,
+        "p95": 3.9,
+        "max": 3.9,
+        "mean": 2.79
+      },
+      "vec_main_ms": {
+        "min": 2.66,
+        "p50": 3.69,
+        "p95": 4.82,
+        "max": 4.82,
+        "mean": 3.67
+      },
+      "vec_minor_ms": {
+        "min": 1.31,
+        "p50": 1.65,
+        "p95": 3.65,
+        "max": 3.65,
+        "mean": 1.88
+      },
+      "explain_fts": "Limit  (cost=0.00..132.91 rows=3 width=16) (actual time=0.115..0.172 rows=40 loops=1)\n  Buffers: shared hit=79\n  ->  Seq Scan on transcript_search_chunks  (cost=0.00..132.91 rows=3 width=16) (actual time=0.114..0.170 rows=40 loops=1)\n        Filter: ((search_vector @@ '''cursor'' & ''pagin'''::tsquery) AND (workspace_id = '276c6b6c-f9fd-4178-b2cf-42eae532d7ea'::uuid))\n        Rows Removed by Filter: 1023\n        Buffers: shared hit=79\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.064 ms\nExecution Time: 0.176 ms",
+      "explain_hnsw_minor": "Limit  (cost=95.39..95.49 rows=40 width=24) (actual time=0.096..0.099 rows=40 loops=1)\n  Buffers: shared hit=156\n  ->  Sort  (cost=95.39..95.51 rows=50 width=24) (actual time=0.096..0.097 rows=40 loops=1)\n        Sort Key: ((embedding <=> <768-d vector>))\n        Sort Method: quicksort  Memory: 28kB\n        Buffers: shared hit=156\n        ->  Bitmap Heap Scan on transcript_search_chunks  (cost=4.67..93.98 rows=50 width=24) (actual time=0.012..0.089 rows=50 loops=1)\n              Recheck Cond: (workspace_id = 'd1937f60-348c-4902-96d2-86843acf780c'::uuid)\n              Filter: ((NOT embedding_stale) AND (embedding IS NOT NULL))\n              Heap Blocks: exact=4\n              Buffers: shared hit=156\n              ->  Bitmap Index Scan on ix_search_chunks_ws_meeting_version  (cost=0.00..4.65 rows=50 width=0) (actual time=0.004..0.004 rows=50 loops=1)\n                    Index Cond: (workspace_id = 'd1937f60-348c-4902-96d2-86843acf780c'::uuid)\n                    Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.042 ms\nExecution Time: 0.106 ms"
+    },
+    {
+      "target_total_chunks": 5000,
+      "minor_tenant_chunks": 50,
+      "minor_returned_count": 40,
+      "sizes": {
+        "table_total": "56 MB",
+        "table_heap": "3368 kB",
+        "fts_gin": "1664 kB",
+        "hnsw_idx": "21 MB"
+      },
+      "docker_db_mem": "114.9MiB / 512MiB (22.45%)",
+      "fts_ms": {
+        "min": 4.68,
+        "p50": 5.89,
+        "p95": 7.3,
+        "max": 7.3,
+        "mean": 5.94
+      },
+      "vec_main_ms": {
+        "min": 11.48,
+        "p50": 12.52,
+        "p95": 13.35,
+        "max": 13.35,
+        "mean": 12.47
+      },
+      "vec_minor_ms": {
+        "min": 1.56,
+        "p50": 2.01,
+        "p95": 2.47,
+        "max": 2.47,
+        "mean": 1.99
+      },
+      "explain_fts": "Limit  (cost=38.69..135.13 rows=28 width=16) (actual time=0.073..0.090 rows=40 loops=1)\n  Buffers: shared hit=39\n  ->  Bitmap Heap Scan on transcript_search_chunks  (cost=38.69..135.13 rows=28 width=16) (actual time=0.072..0.088 rows=40 loops=1)\n        Recheck Cond: (search_vector @@ '''cursor'' & ''pagin'''::tsquery)\n        Filter: (workspace_id = 'd86bb00b-7301-4f7c-8a9b-c1933d654b66'::uuid)\n        Heap Blocks: exact=30\n        Buffers: shared hit=39\n        ->  Bitmap Index Scan on ix_search_chunks_fts_gin  (cost=0.00..38.69 rows=31 width=0) (actual time=0.052..0.052 rows=418 loops=1)\n              Index Cond: (search_vector @@ '''cursor'' & ''pagin'''::tsquery)\n              Buffers: shared hit=9\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.058 ms\nExecution Time: 0.096 ms",
+      "explain_hnsw_minor": "Limit  (cost=103.27..103.37 rows=40 width=24) (actual time=0.103..0.105 rows=40 loops=1)\n  Buffers: shared hit=156\n  ->  Sort  (cost=103.27..103.40 rows=50 width=24) (actual time=0.103..0.104 rows=40 loops=1)\n        Sort Key: ((embedding <=> <768-d vector>))\n        Sort Method: quicksort  Memory: 28kB\n        Buffers: shared hit=156\n        ->  Index Scan using ix_search_chunks_ws_meeting_version on transcript_search_chunks  (cost=0.28..101.86 rows=50 width=24) (actual time=0.010..0.096 rows=50 loops=1)\n              Index Cond: (workspace_id = '57f80def-ef13-4bfa-8991-c57215c842d6'::uuid)\n              Filter: ((NOT embedding_stale) AND (embedding IS NOT NULL))\n              Buffers: shared hit=156\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.040 ms\nExecution Time: 0.112 ms"
+    }
+  ]
+}
