@@ -1,3 +1,17 @@
+import type {
+  AudioAsset,
+  AuthSession,
+  Meeting,
+  MeetingDetail,
+  MeetingList,
+  Member,
+  Participant,
+  ProcessingJob,
+  SessionInfo,
+  Workspace,
+  WorkspaceRole,
+} from "../types/domain";
+
 export interface LivenessPayload {
   status: "ok";
   service: string;
@@ -17,7 +31,44 @@ export interface SystemHealthResult {
   pgvectorEnabled: boolean;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
+
+let activeCsrfToken: string | null = null;
+let csrfHeaderName = "X-CSRF-Token";
+
+export function setCsrfToken(token: string | null, headerName?: string): void {
+  activeCsrfToken = token;
+  if (headerName) {
+    csrfHeaderName = headerName;
+  }
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const encoded = `${encodeURIComponent(name)}=`;
+  const parts = document.cookie.split(";");
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(encoded)) {
+      return decodeURIComponent(trimmed.slice(encoded.length));
+    }
+  }
+  return null;
+}
 
 export function getApiBaseUrl(): string {
   const configured = import.meta.env.VITE_API_BASE_URL?.trim();
@@ -27,11 +78,63 @@ export function getApiBaseUrl(): string {
   return configured.replace(/\/+$/, "");
 }
 
-export async function fetchSystemHealth(
-  signal?: AbortSignal,
-): Promise<SystemHealthResult> {
-  const baseUrl = getApiBaseUrl();
+function resolveCsrfToken(): string | null {
+  return activeCsrfToken ?? readCookie("meetmind_csrf");
+}
 
+async function parseError(response: Response): Promise<ApiError> {
+  try {
+    const body = (await response.json()) as {
+      error?: { code?: string; message?: string };
+      detail?: string;
+    };
+    const code = body.error?.code ?? "request_failed";
+    const message =
+      body.error?.message ??
+      (typeof body.detail === "string" ? body.detail : `Request failed (${response.status}).`);
+    return new ApiError(response.status, code, message);
+  } catch {
+    return new ApiError(response.status, "request_failed", `Request failed (${response.status}).`);
+  }
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  requiresCsrf = false,
+): Promise<T> {
+  const baseUrl = getApiBaseUrl();
+  const headers = new Headers(options.headers);
+  headers.set("Accept", "application/json");
+
+  const method = (options.method ?? "GET").toUpperCase();
+  const isMutating = !["GET", "HEAD", "OPTIONS"].includes(method);
+  if (isMutating && requiresCsrf) {
+    let token = resolveCsrfToken();
+    if (!token) {
+      const csrf = await refreshCsrf();
+      token = csrf.csrf_token;
+    }
+    headers.set(csrfHeaderName, token);
+  }
+
+  const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    ...options,
+    credentials: "include",
+    headers,
+  });
+
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+export async function fetchSystemHealth(signal?: AbortSignal): Promise<SystemHealthResult> {
+  const baseUrl = getApiBaseUrl();
   try {
     const liveResponse = await fetch(`${baseUrl}/api/v1/health/live`, {
       signal,
@@ -76,4 +179,230 @@ export async function fetchSystemHealth(
       pgvectorEnabled: false,
     };
   }
+}
+
+// Auth
+export async function registerAccount(payload: {
+  email: string;
+  password: string;
+  display_name: string;
+  workspace_name?: string;
+}): Promise<AuthSession> {
+  const session = await apiRequest<AuthSession>("/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  setCsrfToken(session.csrf_token);
+  return session;
+}
+
+export async function loginAccount(payload: {
+  email: string;
+  password: string;
+}): Promise<AuthSession> {
+  const session = await apiRequest<AuthSession>("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  setCsrfToken(session.csrf_token);
+  return session;
+}
+
+export async function logoutAccount(): Promise<void> {
+  try {
+    await apiRequest<void>("/auth/logout", { method: "POST" }, true);
+  } finally {
+    setCsrfToken(null);
+  }
+}
+
+export async function fetchMe(): Promise<SessionInfo> {
+  const info = await apiRequest<SessionInfo>("/auth/me");
+  csrfHeaderName = info.csrf_header_name;
+  return info;
+}
+
+export async function refreshCsrf(): Promise<{ csrf_token: string; csrf_header_name: string }> {
+  const data = await apiRequest<{ csrf_token: string; csrf_header_name: string }>("/auth/csrf");
+  setCsrfToken(data.csrf_token, data.csrf_header_name);
+  return data;
+}
+
+// Workspaces
+export function listWorkspaces(): Promise<Workspace[]> {
+  return apiRequest<Workspace[]>("/workspaces");
+}
+
+export function createWorkspace(name: string): Promise<Workspace> {
+  return apiRequest<Workspace>(
+    "/workspaces",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    },
+    true,
+  );
+}
+
+export function renameWorkspace(workspaceId: string, name: string): Promise<Workspace> {
+  return apiRequest<Workspace>(
+    `/workspaces/${workspaceId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    },
+    true,
+  );
+}
+
+export function listMembers(workspaceId: string): Promise<Member[]> {
+  return apiRequest<Member[]>(`/workspaces/${workspaceId}/members`);
+}
+
+export function addMember(
+  workspaceId: string,
+  payload: { email: string; role: WorkspaceRole },
+): Promise<Member> {
+  return apiRequest<Member>(
+    `/workspaces/${workspaceId}/members`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function updateMemberRole(
+  workspaceId: string,
+  userId: string,
+  role: WorkspaceRole,
+): Promise<Member> {
+  return apiRequest<Member>(
+    `/workspaces/${workspaceId}/members/${userId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    },
+    true,
+  );
+}
+
+export function removeMember(workspaceId: string, userId: string): Promise<void> {
+  return apiRequest<void>(
+    `/workspaces/${workspaceId}/members/${userId}`,
+    { method: "DELETE" },
+    true,
+  );
+}
+
+// Meetings & participants
+export function listMeetings(workspaceId: string): Promise<MeetingList> {
+  return apiRequest<MeetingList>(`/workspaces/${workspaceId}/meetings?limit=100`);
+}
+
+export function createMeeting(
+  workspaceId: string,
+  payload: { title: string; description?: string; language?: string },
+): Promise<Meeting> {
+  return apiRequest<Meeting>(
+    `/workspaces/${workspaceId}/meetings`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function getMeeting(meetingId: string): Promise<MeetingDetail> {
+  return apiRequest<MeetingDetail>(`/meetings/${meetingId}`);
+}
+
+export function updateMeeting(
+  meetingId: string,
+  payload: { title?: string; description?: string | null; language?: string },
+): Promise<Meeting> {
+  return apiRequest<Meeting>(
+    `/meetings/${meetingId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function deleteMeeting(meetingId: string): Promise<void> {
+  return apiRequest<void>(`/meetings/${meetingId}`, { method: "DELETE" }, true);
+}
+
+export function addParticipant(
+  meetingId: string,
+  payload: { display_name: string; email?: string; role_label?: string },
+): Promise<Participant> {
+  return apiRequest<Participant>(
+    `/meetings/${meetingId}/participants`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function deleteParticipant(meetingId: string, participantId: string): Promise<void> {
+  return apiRequest<void>(
+    `/meetings/${meetingId}/participants/${participantId}`,
+    { method: "DELETE" },
+    true,
+  );
+}
+
+// Audio
+export function uploadMeetingAudio(meetingId: string, file: File): Promise<AudioAsset> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest<AudioAsset>(
+    `/meetings/${meetingId}/audio`,
+    {
+      method: "POST",
+      body: formData,
+    },
+    true,
+  );
+}
+
+export function deleteAudioAsset(meetingId: string, assetId: string): Promise<void> {
+  return apiRequest<void>(
+    `/meetings/${meetingId}/audio/${assetId}`,
+    { method: "DELETE" },
+    true,
+  );
+}
+
+export function getAudioStreamUrl(meetingId: string, assetId: string): string {
+  return `${getApiBaseUrl()}/api/v1/meetings/${meetingId}/audio/${assetId}`;
+}
+
+// Jobs
+export function listMeetingJobs(meetingId: string): Promise<ProcessingJob[]> {
+  return apiRequest<ProcessingJob[]>(`/meetings/${meetingId}/jobs`);
+}
+
+export function retryJob(jobId: string): Promise<ProcessingJob> {
+  return apiRequest<ProcessingJob>(`/jobs/${jobId}/retry`, { method: "POST" }, true);
+}
+
+export function cancelJob(jobId: string): Promise<ProcessingJob> {
+  return apiRequest<ProcessingJob>(`/jobs/${jobId}/cancel`, { method: "POST" }, true);
 }

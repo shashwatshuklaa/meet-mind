@@ -1,196 +1,335 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Cpu,
-  Database,
-  Feather,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react";
+import { Feather, FolderKanban, LogOut, Mic, Settings } from "lucide-react";
 
-import { fetchSystemHealth, type SystemHealthResult } from "./lib/api";
+import { AuthView } from "./components/AuthView";
+import { MeetingDetailView } from "./components/MeetingDetailView";
+import { MeetingsListView } from "./components/MeetingsListView";
+import { WorkspacePanel } from "./components/WorkspacePanel";
+import {
+  ApiError,
+  fetchMe,
+  fetchSystemHealth,
+  getMeeting,
+  listMeetingJobs,
+  listMeetings,
+  listMembers,
+  listWorkspaces,
+  logoutAccount,
+  type SystemHealthResult,
+} from "./lib/api";
+import type {
+  AuthSession,
+  MeetingDetail,
+  Meeting,
+  Member,
+  ProcessingJob,
+  User,
+  Workspace,
+} from "./types/domain";
 import "./App.css";
 
-type CheckState = "loading" | "complete";
-
-interface StatusPillProps {
-  tone: "ok" | "warn" | "error" | "loading";
-  label: string;
-}
-
-function StatusPill({ tone, label }: StatusPillProps) {
-  return (
-    <span className={`status-pill status-pill--${tone}`}>
-      {tone === "loading" && <Loader2 size={13} className="spin" aria-hidden="true" />}
-      {tone === "ok" && <CheckCircle2 size={13} aria-hidden="true" />}
-      {(tone === "warn" || tone === "error") && <AlertCircle size={13} aria-hidden="true" />}
-      {label}
-    </span>
-  );
-}
+type ActiveView = "meetings" | "meeting-detail" | "workspace";
 
 export function App() {
-  const [checkState, setCheckState] = useState<CheckState>("loading");
+  const [healthLoading, setHealthLoading] = useState(true);
   const [health, setHealth] = useState<SystemHealthResult | null>(null);
 
-  const runHealthCheck = useCallback(async (signal?: AbortSignal) => {
-    setCheckState("loading");
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
+
+  const [activeView, setActiveView] = useState<ActiveView>("meetings");
+  const [selectedMeeting, setSelectedMeeting] = useState<MeetingDetail | null>(null);
+  const [selectedMeetingJobs, setSelectedMeetingJobs] = useState<ProcessingJob[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [appError, setAppError] = useState<string | null>(null);
+
+  const refreshHealth = useCallback(async (signal?: AbortSignal) => {
+    setHealthLoading(true);
     const result = await fetchSystemHealth(signal);
     if (!signal?.aborted) {
       setHealth(result);
-      setCheckState("complete");
+      setHealthLoading(false);
     }
   }, []);
 
+  const loadWorkspaceData = useCallback(async (workspaceId: string) => {
+    setMeetingsLoading(true);
+    setAppError(null);
+    try {
+      const [meetingList, memberList] = await Promise.all([
+        listMeetings(workspaceId),
+        listMembers(workspaceId),
+      ]);
+      setMeetings(meetingList.items);
+      setMembers(memberList);
+    } catch (err) {
+      setAppError(err instanceof ApiError ? err.message : "Failed to load workspace data.");
+    } finally {
+      setMeetingsLoading(false);
+    }
+  }, []);
+
+  const loadAuthenticatedState = useCallback(async () => {
+    try {
+      const wsList = await listWorkspaces();
+      setWorkspaces(wsList);
+      const nextId = wsList[0]?.id ?? null;
+      setSelectedWorkspaceId(nextId);
+      if (nextId) {
+        await loadWorkspaceData(nextId);
+      }
+    } catch (err) {
+      setAppError(err instanceof ApiError ? err.message : "Failed to load workspaces.");
+    }
+  }, [loadWorkspaceData]);
+
   useEffect(() => {
     const controller = new AbortController();
-    void runHealthCheck(controller.signal);
+    void refreshHealth(controller.signal);
+
+    async function bootstrap() {
+      try {
+        const session = await fetchMe();
+        if (!controller.signal.aborted) {
+          setUser(session.user);
+          await loadAuthenticatedState();
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setUser(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setBootstrapping(false);
+        }
+      }
+    }
+
+    void bootstrap();
     return () => controller.abort();
-  }, [runHealthCheck]);
+  }, [loadAuthenticatedState, refreshHealth]);
 
-  const isLoading = checkState === "loading";
+  const activeWorkspace = workspaces.find((ws) => ws.id === selectedWorkspaceId) ?? null;
 
-  const apiTone = isLoading ? "loading" : health?.apiReachable ? "ok" : "error";
-  const apiLabel = isLoading
-    ? "Checking"
-    : health?.apiReachable
-      ? `Online (${health.environment ?? "unknown"})`
-      : "Unreachable";
+  async function handleAuthenticated(session: AuthSession) {
+    setUser(session.user);
+    setActiveView("meetings");
+    setSelectedMeeting(null);
+    await loadAuthenticatedState();
+  }
 
-  const dbTone = isLoading
-    ? "loading"
-    : health?.database === "ok"
-      ? "ok"
-      : health?.database === "unavailable"
-        ? "warn"
-        : "error";
-  const dbLabel = isLoading
-    ? "Checking"
-    : health?.database === "ok"
-      ? "Connected"
-      : health?.database === "unavailable"
-        ? "Unavailable"
-        : "Unknown";
+  async function handleLogout() {
+    try {
+      await logoutAccount();
+    } finally {
+      setUser(null);
+      setWorkspaces([]);
+      setSelectedWorkspaceId(null);
+      setMeetings([]);
+      setSelectedMeeting(null);
+      setSelectedMeetingJobs([]);
+      setMembers([]);
+      setActiveView("meetings");
+    }
+  }
 
-  const vectorTone = isLoading
-    ? "loading"
-    : health?.pgvectorEnabled
-      ? "ok"
-      : health?.database === "ok"
-        ? "warn"
-        : "error";
-  const vectorLabel = isLoading
-    ? "Checking"
-    : health?.pgvectorEnabled
-      ? "Enabled"
-      : health?.database === "ok"
-        ? "Not migrated"
-        : "Pending";
+  async function handleSelectWorkspace(workspaceId: string) {
+    setSelectedWorkspaceId(workspaceId);
+    setSelectedMeeting(null);
+    setSelectedMeetingJobs([]);
+    setActiveView("meetings");
+    await loadWorkspaceData(workspaceId);
+  }
+
+  async function handleOpenMeeting(meetingId: string) {
+    setAppError(null);
+    try {
+      const [detail, jobList] = await Promise.all([
+        getMeeting(meetingId),
+        listMeetingJobs(meetingId),
+      ]);
+      setSelectedMeeting(detail);
+      setSelectedMeetingJobs(jobList);
+      setActiveView("meeting-detail");
+    } catch (err) {
+      setAppError(err instanceof ApiError ? err.message : "Failed to load meeting.");
+    }
+  }
+
+  async function handleRefreshSelectedMeeting() {
+    if (!selectedMeeting) return;
+    const [detail, jobList] = await Promise.all([
+      getMeeting(selectedMeeting.id),
+      listMeetingJobs(selectedMeeting.id),
+    ]);
+    setSelectedMeeting(detail);
+    setSelectedMeetingJobs(jobList);
+    if (selectedWorkspaceId) {
+      const list = await listMeetings(selectedWorkspaceId);
+      setMeetings(list.items);
+    }
+  }
+
+  async function handleMeetingDeleted() {
+    setSelectedMeeting(null);
+    setSelectedMeetingJobs([]);
+    setActiveView("meetings");
+    if (selectedWorkspaceId) {
+      await loadWorkspaceData(selectedWorkspaceId);
+    }
+  }
+
+  if (bootstrapping) {
+    return (
+      <div className="auth-shell">
+        <main className="auth-main">
+          <p className="loading-caption">Opening MeetMind workspace...</p>
+        </main>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthView
+        health={health}
+        healthLoading={healthLoading}
+        onRefreshHealth={() => void refreshHealth()}
+        onAuthenticated={(session) => void handleAuthenticated(session)}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div className="app-header__inner">
-          <div className="brand">
-            <span className="brand__mark" aria-hidden="true">
-              <Feather size={16} strokeWidth={1.75} />
-            </span>
-            <span className="brand__name">MeetMind</span>
+        <div className="app-header__inner app-header__inner--wide">
+          <div className="header-left">
+            <div className="brand">
+              <span className="brand__mark" aria-hidden="true">
+                <Feather size={16} strokeWidth={1.75} />
+              </span>
+              <span className="brand__name">MeetMind</span>
+            </div>
+
+            {workspaces.length > 0 && (
+              <label className="workspace-switcher">
+                <span className="sr-only">Active workspace</span>
+                <FolderKanban size={14} aria-hidden="true" />
+                <select
+                  value={selectedWorkspaceId ?? ""}
+                  onChange={(e) => void handleSelectWorkspace(e.target.value)}
+                >
+                  {workspaces.map((ws) => (
+                    <option key={ws.id} value={ws.id}>
+                      {ws.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          <span className="milestone-tag">Foundation · v0.1.0</span>
+
+          <div className="header-right">
+            <span className="user-label">{user.display_name}</span>
+            <button type="button" className="btn btn--dark btn--sm" onClick={() => void handleLogout()}>
+              <LogOut size={14} aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="workspace">
-        <article className="editorial-sheet">
-          <section className="editorial-hero" aria-labelledby="hero-heading">
-            <p className="editorial-eyebrow">Local-First Meeting Intelligence</p>
-            <h1 id="hero-heading" className="editorial-hero__title">
-              Quiet clarity for every conversation.
-            </h1>
-            <p className="editorial-hero__lead">
-              The engineering foundation is now active. MeetMind pairs a modular FastAPI
-              backend, PostgreSQL with pgvector, and an editorial React workspace designed
-              for CPU-only local inference.
+      <div className="workspace-layout">
+        <nav className="side-nav" aria-label="Workspace navigation">
+          <button
+            type="button"
+            className={`side-nav__item ${
+              activeView === "meetings" || activeView === "meeting-detail"
+                ? "side-nav__item--active"
+                : ""
+            }`}
+            onClick={() => {
+              setActiveView("meetings");
+              setSelectedMeeting(null);
+            }}
+          >
+            <Mic size={15} aria-hidden="true" />
+            Meetings
+          </button>
+          <button
+            type="button"
+            className={`side-nav__item ${activeView === "workspace" ? "side-nav__item--active" : ""}`}
+            onClick={() => setActiveView("workspace")}
+          >
+            <Settings size={15} aria-hidden="true" />
+            Workspace
+          </button>
+        </nav>
+
+        <main className="workspace-main">
+          {appError && (
+            <p className="banner-error" role="alert">
+              {appError}
             </p>
-          </section>
+          )}
 
-          <section className="status-panel" aria-labelledby="status-heading">
-            <div className="status-panel__header">
-              <h2 id="status-heading" className="status-panel__title">
-                System Readiness
-              </h2>
-              <button
-                type="button"
-                className="refresh-button"
-                onClick={() => void runHealthCheck()}
-                disabled={isLoading}
-              >
-                <RefreshCw size={14} aria-hidden="true" />
-                Refresh status
-              </button>
-            </div>
+          {activeWorkspace && activeView === "meetings" && (
+            <MeetingsListView
+              workspace={activeWorkspace}
+              meetings={meetings}
+              loading={meetingsLoading}
+              onOpenMeeting={(id) => void handleOpenMeeting(id)}
+              onMeetingCreated={(meeting) => {
+                setMeetings((prev) => [meeting, ...prev]);
+                void handleOpenMeeting(meeting.id);
+              }}
+            />
+          )}
 
-            <ul className="status-list">
-              <li className="status-row">
-                <span className="status-row__label">Backend API</span>
-                <StatusPill tone={apiTone} label={apiLabel} />
-              </li>
-              <li className="status-row">
-                <span className="status-row__label">PostgreSQL Database</span>
-                <StatusPill tone={dbTone} label={dbLabel} />
-              </li>
-              <li className="status-row">
-                <span className="status-row__label">pgvector Extension</span>
-                <StatusPill tone={vectorTone} label={vectorLabel} />
-              </li>
-            </ul>
-          </section>
+          {activeWorkspace && activeView === "meeting-detail" && selectedMeeting && (
+            <MeetingDetailView
+              meeting={selectedMeeting}
+              jobs={selectedMeetingJobs}
+              role={activeWorkspace.role}
+              onBack={() => {
+                setActiveView("meetings");
+                setSelectedMeeting(null);
+              }}
+              onRefresh={handleRefreshSelectedMeeting}
+              onDeleted={() => void handleMeetingDeleted()}
+            />
+          )}
 
-          <section className="principles" aria-label="Architecture principles">
-            <div className="principle">
-              <Cpu size={18} strokeWidth={1.6} className="principle__icon" aria-hidden="true" />
-              <h3 className="principle__title">CPU-First Discipline</h3>
-              <p className="principle__copy">
-                Engineered for 8 GB RAM systems with conservative database memory tuning
-                and serialized local AI workflows in upcoming milestones.
-              </p>
-            </div>
-            <div className="principle">
-              <Database
-                size={18}
-                strokeWidth={1.6}
-                className="principle__icon"
-                aria-hidden="true"
-              />
-              <h3 className="principle__title">Unified Storage</h3>
-              <p className="principle__copy">
-                PostgreSQL and pgvector will store relational records, full-text indexes,
-                and semantic embeddings without extra database services.
-              </p>
-            </div>
-            <div className="principle">
-              <ShieldCheck
-                size={18}
-                strokeWidth={1.6}
-                className="principle__icon"
-                aria-hidden="true"
-              />
-              <h3 className="principle__title">Private by Default</h3>
-              <p className="principle__copy">
-                Services bind to localhost with explicit CORS rules, typed environment
-                settings, and zero external paid infrastructure.
-              </p>
-            </div>
-          </section>
-        </article>
-      </main>
+          {activeWorkspace && activeView === "workspace" && (
+            <WorkspacePanel
+              key={activeWorkspace.id}
+              workspace={activeWorkspace}
+              members={members}
+              currentUserId={user.id}
+              onWorkspaceCreated={(ws) => {
+                setWorkspaces((prev) => [...prev, ws]);
+                void handleSelectWorkspace(ws.id);
+              }}
+              onWorkspaceUpdated={(updated) => {
+                setWorkspaces((prev) => prev.map((ws) => (ws.id === updated.id ? updated : ws)));
+              }}
+              onMembersChanged={async () => {
+                const updated = await listMembers(activeWorkspace.id);
+                setMembers(updated);
+              }}
+            />
+          )}
+        </main>
+      </div>
 
-      <footer className="app-footer">
-        <span>MeetMind · Milestone 0A Foundation</span>
-        <span>Editorial Design System Active</span>
+      <footer className="app-footer app-footer--wide">
+        <span>MeetMind · Phase 1 Core Workspace</span>
+        <span>Local-first · Human review required</span>
       </footer>
     </div>
   );

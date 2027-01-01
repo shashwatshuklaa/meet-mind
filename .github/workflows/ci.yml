@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -24,8 +27,48 @@ jobs:
         run: uv run ruff check .
       - name: Check formatting with Ruff
         run: uv run ruff format --check .
-      - name: Run tests
-        run: uv run pytest
+      - name: Start disposable PostgreSQL 16 + pgvector container
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG_USER="meetmind_ci"
+          PG_DB="meetmind_ci"
+          PG_PASS="$(openssl rand -hex 24)"
+          DB_URL="postgresql+psycopg://${PG_USER}:${PG_PASS}@127.0.0.1:5432/${PG_DB}"
+          echo "::add-mask::${PG_PASS}"
+          echo "::add-mask::${DB_URL}"
+          echo "DATABASE_URL=${DB_URL}" >> "${GITHUB_ENV}"
+          echo "TEST_DATABASE_URL=${DB_URL}" >> "${GITHUB_ENV}"
+          docker run -d --rm \
+            --name meetmind-ci-db \
+            --memory=512m \
+            -e POSTGRES_DB="${PG_DB}" \
+            -e POSTGRES_USER="${PG_USER}" \
+            -e POSTGRES_PASSWORD="${PG_PASS}" \
+            -p 127.0.0.1:5432:5432 \
+            pgvector/pgvector:pg16 >/dev/null
+          for attempt in $(seq 1 30); do
+            if docker exec meetmind-ci-db pg_isready -U "${PG_USER}" -d "${PG_DB}" >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Timed out waiting for PostgreSQL container to become ready." >&2
+          exit 1
+      - name: Apply Alembic migrations and verify schema parity
+        run: |
+          set -euo pipefail
+          uv run alembic upgrade head
+          uv run alembic check
+      - name: Run tests (PostgreSQL integration tests required)
+        env:
+          REQUIRE_PG_TESTS: "1"
+        run: |
+          set -euo pipefail
+          uv run pytest -v -ra
+      - name: Stop disposable PostgreSQL container
+        if: always()
+        run: docker rm -f meetmind-ci-db >/dev/null 2>&1 || true
 
   frontend:
     runs-on: ubuntu-latest

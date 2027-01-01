@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+
+from fastapi import Depends, Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowRateLimiter
+from app.core.security import constant_time_equals, hash_token, utcnow
+from app.db.session import get_db_session
+from app.models.meeting import Meeting
+from app.models.user import User, UserSession
+from app.models.workspace import ROLE_RANK, Membership, Workspace, WorkspaceRole
+from app.services.storage import LocalAudioStorage
+
+# Module-level single-process auth rate limiter.
+_auth_limiter_cache: dict[tuple[int, int], SlidingWindowRateLimiter] = {}
+
+
+def get_auth_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    key = (settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds)
+    limiter = _auth_limiter_cache.get(key)
+    if limiter is None:
+        limiter = SlidingWindowRateLimiter(
+            max_attempts=settings.auth_rate_limit_max_attempts,
+            window_seconds=settings.auth_rate_limit_window_seconds,
+        )
+        _auth_limiter_cache[key] = limiter
+    return limiter
+
+
+def reset_auth_rate_limiters() -> None:
+    """Clear in-memory auth rate limiters (used by automated tests)."""
+    for limiter in _auth_limiter_cache.values():
+        limiter.reset()
+
+
+def get_audio_storage(settings: Settings = Depends(get_settings)) -> LocalAudioStorage:
+    return LocalAudioStorage(settings.storage_dir)
+
+
+def get_client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def check_origin_header(request: Request, settings: Settings = Depends(get_settings)) -> None:
+    """Defense-in-depth Origin check for unauthenticated auth mutations."""
+    origin = request.headers.get("origin")
+    if origin is None:
+        return
+    if origin.rstrip("/") not in {o.rstrip("/") for o in settings.cors_origins_list}:
+        raise AppError(
+            status_code=403,
+            code="origin_not_allowed",
+            message="Request origin is not permitted.",
+        )
+
+
+@dataclass(frozen=True)
+class AuthContext:
+    user: User
+    session: UserSession
+
+
+def get_auth_context(
+    request: Request,
+    db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+) -> AuthContext:
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    if not raw_token:
+        raise AppError(
+            status_code=401,
+            code="authentication_required",
+            message="Authentication required.",
+        )
+
+    token_digest = hash_token(raw_token)
+    row = db.execute(
+        select(UserSession, User)
+        .join(User, User.id == UserSession.user_id)
+        .where(UserSession.token_hash == token_digest)
+    ).one_or_none()
+    if row is None:
+        raise AppError(
+            status_code=401,
+            code="invalid_session",
+            message="Session is invalid or has expired.",
+        )
+
+    user_session, user = row
+    now = utcnow()
+    if (
+        user_session.revoked_at is not None
+        or user_session.expires_at <= now
+        or user.disabled_at is not None
+    ):
+        raise AppError(
+            status_code=401,
+            code="session_expired",
+            message="Session is invalid or has expired.",
+        )
+
+    return AuthContext(user=user, session=user_session)
+
+
+def require_csrf(
+    request: Request,
+    auth: AuthContext = Depends(get_auth_context),
+    settings: Settings = Depends(get_settings),
+) -> AuthContext:
+    """Require a valid session-bound CSRF token on mutating cookie requests."""
+    if request.method in {"GET", "HEAD", "OPTIONS"}:
+        return auth
+
+    header_token = request.headers.get(settings.csrf_header_name)
+    if not header_token or not constant_time_equals(auth.session.csrf_token_hash, header_token):
+        raise AppError(
+            status_code=403,
+            code="csrf_validation_failed",
+            message="Missing or invalid CSRF token.",
+        )
+    return auth
+
+
+def require_workspace_access(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    user_id: uuid.UUID,
+    min_role: WorkspaceRole = "viewer",
+) -> tuple[Workspace, Membership]:
+    """Verify user belongs to workspace and meets minimum role.
+
+    Returns 404 for unknown workspace or non-membership to avoid cross-tenant
+    existence disclosure, and 403 when an existing member lacks permission.
+    """
+    row = db.execute(
+        select(Workspace, Membership)
+        .join(Membership, Membership.workspace_id == Workspace.id)
+        .where(Workspace.id == workspace_id, Membership.user_id == user_id)
+    ).one_or_none()
+    if row is None:
+        raise AppError(
+            status_code=404,
+            code="workspace_not_found",
+            message="Workspace not found.",
+        )
+
+    workspace, membership = row
+    if ROLE_RANK[membership.role] < ROLE_RANK[min_role]:
+        raise AppError(
+            status_code=403,
+            code="insufficient_permissions",
+            message=f"This action requires the '{min_role}' role or higher.",
+        )
+    return workspace, membership
+
+
+def require_meeting_access(
+    db: Session,
+    *,
+    meeting_id: uuid.UUID,
+    user_id: uuid.UUID,
+    min_role: WorkspaceRole = "viewer",
+) -> tuple[Meeting, Workspace, Membership]:
+    """Verify meeting exists in a workspace accessible to the caller."""
+    row = db.execute(
+        select(Meeting, Workspace, Membership)
+        .join(Workspace, Workspace.id == Meeting.workspace_id)
+        .join(Membership, Membership.workspace_id == Workspace.id)
+        .where(
+            Meeting.id == meeting_id,
+            Meeting.deleted_at.is_(None),
+            Membership.user_id == user_id,
+        )
+    ).one_or_none()
+    if row is None:
+        raise AppError(
+            status_code=404,
+            code="meeting_not_found",
+            message="Meeting not found.",
+        )
+
+    meeting, workspace, membership = row
+    if ROLE_RANK[membership.role] < ROLE_RANK[min_role]:
+        raise AppError(
+            status_code=403,
+            code="insufficient_permissions",
+            message=f"This action requires the '{min_role}' role or higher.",
+        )
+    return meeting, workspace, membership
