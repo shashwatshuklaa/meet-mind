@@ -143,6 +143,131 @@ export interface Transcript {
   available_versions: number[];
 }
 
+export type VerificationStatus = "verified" | "needs_review" | "rejected";
+export type ReviewStatus = "draft" | "approved" | "rejected";
+export type ReviewAction = "approve" | "reject" | "edit" | "reopen";
+
+export interface EvidenceReference {
+  id: string;
+  segment_id: string;
+  turn_index: number;
+  quote_snapshot: string;
+  speaker_label_snapshot: string | null;
+  start_ms: number;
+  end_ms: number;
+}
+
+export interface ExtractionRunSummary {
+  id: string;
+  meeting_id: string;
+  transcript_id: string;
+  run_number: number;
+  status: "running" | "completed" | "partial_completed" | "failed";
+  model_name: string;
+  prompt_version: string;
+  chunk_count: number;
+  completed_chunks: number;
+  failed_chunks: number;
+  transcript_flags: string[];
+  latency_ms: number | null;
+  peak_rss_mib: number | null;
+  error_detail: string | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface MeetingSummary {
+  id: string;
+  meeting_id: string;
+  extraction_run_id: string;
+  overview: string;
+  original_overview: string;
+  discussion_topics: string[];
+  key_takeaways: string[];
+  unresolved_questions: string[];
+  key_outcomes: string[];
+  verification_status: VerificationStatus;
+  verification_flags: string[];
+  verification_reasons: string[];
+  review_status: ReviewStatus;
+  human_edited: boolean;
+  edited_by: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  updated_at: string;
+}
+
+export interface Decision {
+  id: string;
+  meeting_id: string;
+  extraction_run_id: string;
+  kind: "confirmed" | "proposed";
+  statement: string;
+  original_statement: string;
+  context: string | null;
+  speaker_label: string | null;
+  model_confidence: "high" | "medium" | "low";
+  verification_status: VerificationStatus;
+  verification_flags: string[];
+  verification_reasons: string[];
+  review_status: ReviewStatus;
+  human_edited: boolean;
+  edited_by: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  evidence_references: EvidenceReference[];
+  updated_at: string;
+}
+
+export interface ActionItem {
+  id: string;
+  meeting_id: string;
+  extraction_run_id: string;
+  task: string;
+  original_task: string;
+  owner_raw: string | null;
+  owner_participant_id: string | null;
+  deadline_raw: string | null;
+  assignment_status: "assigned" | "unassigned";
+  speaker_label: string | null;
+  model_confidence: "high" | "medium" | "low";
+  verification_status: VerificationStatus;
+  verification_flags: string[];
+  verification_reasons: string[];
+  review_status: ReviewStatus;
+  human_edited: boolean;
+  executable: false;
+  edited_by: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  evidence_references: EvidenceReference[];
+  updated_at: string;
+}
+
+export interface ReviewRecord {
+  id: string;
+  meeting_id: string;
+  summary_id: string | null;
+  decision_id: string | null;
+  action_item_id: string | null;
+  action: ReviewAction;
+  actor_id: string | null;
+  previous_state: Record<string, unknown>;
+  new_state: Record<string, unknown>;
+  note: string | null;
+  created_at: string;
+}
+
+export interface IntelligencePayload {
+  run: ExtractionRunSummary;
+  summary: MeetingSummary | null;
+  decisions: Decision[];
+  action_items: ActionItem[];
+  preserved_reviewed_decisions: Decision[];
+  preserved_reviewed_actions: ActionItem[];
+  available_runs: ExtractionRunSummary[];
+}
+
 export interface Meeting {
   id: string;
   workspace_id: string;

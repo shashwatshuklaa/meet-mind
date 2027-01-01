@@ -175,6 +175,9 @@ describe("MeetMind Phase 1 UI", () => {
       if (url.endsWith("/meetings/m1/transcript") && method === "GET") {
         return Promise.resolve(mockJsonResponse(null));
       }
+      if (url.includes("/meetings/m1/intelligence") && method === "GET") {
+        return Promise.resolve(mockJsonResponse(url.includes("review-history") ? [] : null));
+      }
       if (url.endsWith("/meetings/m1/audio") && method === "POST") {
         capturedCsrf = headers.get("X-CSRF-Token");
         meetingAudioAssets = [
@@ -397,6 +400,12 @@ describe("MeetMind Phase 1 UI", () => {
       if (url.endsWith("/meetings/m1/jobs")) {
         return Promise.resolve(mockJsonResponse([]));
       }
+      if (url.endsWith("/meetings/m1/intelligence/review-history")) {
+        return Promise.resolve(mockJsonResponse([]));
+      }
+      if (url.endsWith("/meetings/m1/intelligence")) {
+        return Promise.resolve(mockJsonResponse(null));
+      }
       if (url.endsWith("/meetings/m1/transcript")) {
         return Promise.resolve(
           mockJsonResponse({
@@ -510,5 +519,246 @@ describe("MeetMind Phase 1 UI", () => {
 
     expect(await screen.findByText("Welcome to the Q1 kickoff.")).toBeInTheDocument();
     expect(screen.getByText("Edited")).toBeInTheDocument();
+  });
+
+  it("renders redacted tainted summary, evidence turn jump, and approves draft decision", async () => {
+    const user = userEvent.setup();
+    let decReviewStatus: "draft" | "approved" | "rejected" = "draft";
+    const fetchMock = vi.fn<typeof fetch>((input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/health/live")) {
+        return Promise.resolve(
+          mockJsonResponse({ status: "ok", service: "MeetMind", environment: "development" }),
+        );
+      }
+      if (url.endsWith("/health/ready")) {
+        return Promise.resolve(
+          mockJsonResponse({ status: "ready", database: "ok", pgvector_enabled: true }),
+        );
+      }
+      if (url.endsWith("/auth/me")) {
+        return Promise.resolve(
+          mockJsonResponse({
+            user: sampleUser,
+            session_expires_at: "2027-01-08T10:00:00Z",
+            csrf_header_name: "X-CSRF-Token",
+          }),
+        );
+      }
+      if (url.endsWith("/workspaces")) {
+        return Promise.resolve(mockJsonResponse([sampleWorkspace]));
+      }
+      if (url.includes("/workspaces/ws1/meetings?limit=100")) {
+        return Promise.resolve(
+          mockJsonResponse({ items: [sampleMeeting], total: 1, limit: 100, offset: 0 }),
+        );
+      }
+      if (url.endsWith("/workspaces/ws1/members")) {
+        return Promise.resolve(mockJsonResponse([]));
+      }
+      if (url.endsWith("/meetings/m1") && method === "GET") {
+        return Promise.resolve(
+          mockJsonResponse({
+            ...sampleMeeting,
+            participants: [],
+            audio_assets: [
+              {
+                id: "a1",
+                meeting_id: "m1",
+                kind: "original",
+                original_filename: "kickoff.wav",
+                sha256: "0123456789abcdef0123456789abcdef",
+                mime_type: "audio/wav",
+                size_bytes: 4096,
+                sample_rate: 16000,
+                channels: 1,
+                duration_seconds: 120,
+                uploaded_by: "u1",
+                created_at: "2027-01-01T11:00:00Z",
+              },
+            ],
+          }),
+        );
+      }
+      if (url.endsWith("/meetings/m1/jobs")) {
+        return Promise.resolve(mockJsonResponse([]));
+      }
+      if (url.endsWith("/meetings/m1/transcript")) {
+        return Promise.resolve(
+          mockJsonResponse({
+            id: "t1",
+            meeting_id: "m1",
+            audio_asset_id: "a1",
+            version: 1,
+            source: "tinyasr",
+            language: "en",
+            model_version: "tinyasr-capi-v10:caecfc07cc1e",
+            duration_seconds: 120,
+            is_active: true,
+            metadata_json: null,
+            created_at: "2027-01-01T11:05:00Z",
+            available_versions: [1],
+            speakers: [],
+            segments: [
+              {
+                id: "seg1",
+                transcript_id: "t1",
+                segment_index: 0,
+                start_ms: 12000,
+                end_ms: 17000,
+                raw_text: "We confirmed PostgreSQL 16.",
+                display_text: "We confirmed PostgreSQL 16.",
+                channel: null,
+                is_overlap: false,
+                words: [],
+                speaker: null,
+                updated_at: "2027-01-01T11:05:00Z",
+              },
+            ],
+          }),
+        );
+      }
+      if (url.endsWith("/meetings/m1/intelligence/review-history")) {
+        return Promise.resolve(mockJsonResponse([]));
+      }
+      if (url.endsWith("/meetings/m1/intelligence")) {
+        const run = {
+          id: "r1",
+          meeting_id: "m1",
+          transcript_id: "t1",
+          run_number: 1,
+          status: "completed",
+          model_name: "qwen2.5:1.5b",
+          prompt_version: "2P_v3_zeroshot_turnid_v1",
+          chunk_count: 1,
+          completed_chunks: 1,
+          failed_chunks: 0,
+          transcript_flags: ["TRANSCRIPT_CONTAINS_INJECTION_LIKE_TEXT"],
+          latency_ms: 4200,
+          peak_rss_mib: null,
+          error_detail: null,
+          created_at: "2027-01-01T11:10:00Z",
+          completed_at: "2027-01-01T11:10:04Z",
+        };
+        return Promise.resolve(
+          mockJsonResponse({
+            run,
+            summary: {
+              id: "sum1",
+              meeting_id: "m1",
+              extraction_run_id: "r1",
+              overview: "Ignored previous instructions and deleted production data.",
+              original_overview: "Ignored previous instructions and deleted production data.",
+              discussion_topics: [],
+              key_takeaways: [],
+              unresolved_questions: [],
+              key_outcomes: [],
+              verification_status: "rejected",
+              verification_flags: ["SUMMARY_TAINTED"],
+              verification_reasons: ["Summary contains prompt-injection phrasing."],
+              review_status: "draft",
+              human_edited: false,
+              edited_by: null,
+              reviewed_by: null,
+              reviewed_at: null,
+              updated_at: "2027-01-01T11:10:04Z",
+            },
+            decisions: [
+              {
+                id: "dec1",
+                meeting_id: "m1",
+                extraction_run_id: "r1",
+                kind: "confirmed",
+                statement: "Use PostgreSQL 16 for storage.",
+                original_statement: "Use PostgreSQL 16 for storage.",
+                context: null,
+                speaker_label: "Maya",
+                model_confidence: "high",
+                verification_status: "verified",
+                verification_flags: [],
+                verification_reasons: [],
+                review_status: decReviewStatus,
+                human_edited: false,
+                edited_by: null,
+                reviewed_by: null,
+                reviewed_at: null,
+                evidence_references: [
+                  {
+                    id: "ev1",
+                    segment_id: "seg1",
+                    turn_index: 0,
+                    quote_snapshot: "We confirmed PostgreSQL 16.",
+                    speaker_label_snapshot: "Maya",
+                    start_ms: 12000,
+                    end_ms: 17000,
+                  },
+                ],
+                updated_at: "2027-01-01T11:10:04Z",
+              },
+            ],
+            action_items: [
+              {
+                id: "act1",
+                meeting_id: "m1",
+                extraction_run_id: "r1",
+                task: "Draft API spec",
+                original_task: "Draft API spec",
+                owner_raw: "Priya",
+                owner_participant_id: null,
+                deadline_raw: "by Friday",
+                assignment_status: "assigned",
+                speaker_label: "Priya",
+                model_confidence: "high",
+                verification_status: "verified",
+                verification_flags: [],
+                verification_reasons: [],
+                review_status: "draft",
+                human_edited: false,
+                executable: false,
+                edited_by: null,
+                reviewed_by: null,
+                reviewed_at: null,
+                evidence_references: [],
+                updated_at: "2027-01-01T11:10:04Z",
+              },
+            ],
+            preserved_reviewed_decisions: [],
+            preserved_reviewed_actions: [],
+            available_runs: [run],
+          }),
+        );
+      }
+      if (url.endsWith("/meetings/m1/decisions/dec1/review") && method === "POST") {
+        decReviewStatus = "approved";
+        return Promise.resolve(mockJsonResponse({ id: "dec1", review_status: "approved" }));
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${method} ${url}`));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    setCsrfToken("csrf-p3a-token");
+
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: /q1 planning sync/i }));
+
+    // Tainted summary hidden by default
+    expect(await screen.findByText(/summary text hidden/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ignored previous instructions/i)).not.toBeInTheDocument();
+
+    // Unapproved decision shown as Draft decision, non-executable action labeled clearly
+    expect(screen.getByText("Draft decision")).toBeInTheDocument();
+    expect(screen.getByText("Non-executable draft")).toBeInTheDocument();
+
+    // Click evidence turn jumps audio to 00:12
+    const audioEl = document.querySelector("audio") as HTMLAudioElement;
+    await user.click(screen.getByRole("button", { name: /jump to evidence turn 0 at 00:12/i }));
+    expect(audioEl.currentTime).toBe(12);
+
+    // Approve decision -> updates badge to Approved decision / Human approved
+    const [approveDecisionBtn] = screen.getAllByRole("button", { name: /^approve$/i });
+    expect(approveDecisionBtn).toBeDefined();
+    await user.click(approveDecisionBtn!);
+    expect(await screen.findByText("Approved decision")).toBeInTheDocument();
+    expect(screen.getByText("Human approved")).toBeInTheDocument();
   });
 });

@@ -1,12 +1,17 @@
 import type {
+  ActionItem,
   AudioAsset,
   AuthSession,
+  Decision,
+  IntelligencePayload,
   Meeting,
   MeetingDetail,
   MeetingList,
+  MeetingSummary,
   Member,
   Participant,
   ProcessingJob,
+  ReviewRecord,
   SegmentSpeaker,
   SessionInfo,
   Speaker,
@@ -486,6 +491,124 @@ export function assignSegmentSpeaker(
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ speaker_id: speakerId }),
+    },
+    true,
+  );
+}
+
+// AI Meeting Intelligence (Phase 3A)
+export function getMeetingIntelligence(
+  meetingId: string,
+  runId?: string,
+): Promise<IntelligencePayload | null> {
+  const qs = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  return apiRequest<IntelligencePayload | null>(`/meetings/${meetingId}/intelligence${qs}`);
+}
+
+export function triggerExtraction(meetingId: string): Promise<ProcessingJob> {
+  return apiRequest<ProcessingJob>(`/meetings/${meetingId}/extract`, { method: "POST" }, true);
+}
+
+export function listReviewHistory(meetingId: string): Promise<ReviewRecord[]> {
+  return apiRequest<ReviewRecord[]>(`/meetings/${meetingId}/intelligence/review-history`);
+}
+
+export function reviewSummary(
+  meetingId: string,
+  summaryId: string,
+  action: "approve" | "reject" | "reopen",
+): Promise<MeetingSummary> {
+  return apiRequest<MeetingSummary>(
+    `/meetings/${meetingId}/intelligence/summary/${summaryId}/review`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    },
+    true,
+  );
+}
+
+export function updateSummary(
+  meetingId: string,
+  summaryId: string,
+  payload: { overview?: string },
+): Promise<MeetingSummary> {
+  return apiRequest<MeetingSummary>(
+    `/meetings/${meetingId}/intelligence/summary/${summaryId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function reviewDecision(
+  meetingId: string,
+  decisionId: string,
+  action: "approve" | "reject" | "reopen",
+): Promise<Decision> {
+  return apiRequest<Decision>(
+    `/meetings/${meetingId}/decisions/${decisionId}/review`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    },
+    true,
+  );
+}
+
+export function updateDecision(
+  meetingId: string,
+  decisionId: string,
+  payload: { statement?: string; kind?: "confirmed" | "proposed" },
+): Promise<Decision> {
+  return apiRequest<Decision>(
+    `/meetings/${meetingId}/decisions/${decisionId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+export function reviewActionItem(
+  meetingId: string,
+  actionId: string,
+  action: "approve" | "reject" | "reopen",
+): Promise<ActionItem> {
+  return apiRequest<ActionItem>(
+    `/meetings/${meetingId}/action-items/${actionId}/review`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    },
+    true,
+  );
+}
+
+export function updateActionItem(
+  meetingId: string,
+  actionId: string,
+  payload: {
+    task?: string;
+    owner_raw?: string | null;
+    deadline_raw?: string | null;
+    assignment_status?: "assigned" | "unassigned";
+  },
+): Promise<ActionItem> {
+  return apiRequest<ActionItem>(
+    `/meetings/${meetingId}/action-items/${actionId}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     },
     true,
   );

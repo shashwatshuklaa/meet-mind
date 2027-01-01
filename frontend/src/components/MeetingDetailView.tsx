@@ -21,12 +21,15 @@ import {
   uploadMeetingAudio,
 } from "../lib/api";
 import type {
+  IntelligencePayload,
   JobStatus,
   MeetingDetail,
   ProcessingJob,
+  ReviewRecord,
   Transcript,
   WorkspaceRole,
 } from "../types/domain";
+import { IntelligencePanel } from "./IntelligencePanel";
 import { StatusPill, type PillTone } from "./StatusPill";
 import { TranscriptPanel } from "./TranscriptPanel";
 
@@ -57,6 +60,8 @@ interface MeetingDetailViewProps {
   meeting: MeetingDetail;
   jobs: ProcessingJob[];
   transcript: Transcript | null;
+  intelligence: IntelligencePayload | null;
+  reviewHistory: ReviewRecord[];
   role: WorkspaceRole;
   onBack: () => void;
   onRefresh: () => Promise<void>;
@@ -67,6 +72,8 @@ export function MeetingDetailView({
   meeting,
   jobs,
   transcript,
+  intelligence,
+  reviewHistory,
   role,
   onBack,
   onRefresh,
@@ -344,6 +351,17 @@ export function MeetingDetailView({
         hasAudio={originalAssets.length > 0}
         canEdit={canEdit}
         currentTimeMs={currentTimeMs}
+        onSeekToMs={handleSeekToMs}
+        onRefresh={onRefresh}
+      />
+
+      <IntelligencePanel
+        meetingId={meeting.id}
+        intelligence={intelligence}
+        reviewHistory={reviewHistory}
+        jobs={jobs}
+        hasTranscript={Boolean(transcript && transcript.segments.length > 0)}
+        canEdit={canEdit}
         onSeekToMs={handleSeekToMs}
         onRefresh={onRefresh}
       />

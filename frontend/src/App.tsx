@@ -10,20 +10,24 @@ import {
   fetchMe,
   fetchSystemHealth,
   getMeeting,
+  getMeetingIntelligence,
   getMeetingTranscript,
   listMeetingJobs,
   listMeetings,
   listMembers,
+  listReviewHistory,
   listWorkspaces,
   logoutAccount,
   type SystemHealthResult,
 } from "./lib/api";
 import type {
   AuthSession,
+  IntelligencePayload,
   MeetingDetail,
   Meeting,
   Member,
   ProcessingJob,
+  ReviewRecord,
   Transcript,
   User,
   Workspace,
@@ -47,6 +51,10 @@ export function App() {
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingDetail | null>(null);
   const [selectedMeetingJobs, setSelectedMeetingJobs] = useState<ProcessingJob[]>([]);
   const [selectedTranscript, setSelectedTranscript] = useState<Transcript | null>(null);
+  const [selectedIntelligence, setSelectedIntelligence] = useState<IntelligencePayload | null>(
+    null,
+  );
+  const [selectedReviewHistory, setSelectedReviewHistory] = useState<ReviewRecord[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [appError, setAppError] = useState<string | null>(null);
 
@@ -136,6 +144,8 @@ export function App() {
       setSelectedMeeting(null);
       setSelectedMeetingJobs([]);
       setSelectedTranscript(null);
+      setSelectedIntelligence(null);
+      setSelectedReviewHistory([]);
       setMembers([]);
       setActiveView("meetings");
     }
@@ -146,6 +156,8 @@ export function App() {
     setSelectedMeeting(null);
     setSelectedMeetingJobs([]);
     setSelectedTranscript(null);
+    setSelectedIntelligence(null);
+    setSelectedReviewHistory([]);
     setActiveView("meetings");
     await loadWorkspaceData(workspaceId);
   }
@@ -153,14 +165,18 @@ export function App() {
   async function handleOpenMeeting(meetingId: string) {
     setAppError(null);
     try {
-      const [detail, jobList, transcript] = await Promise.all([
+      const [detail, jobList, transcript, intelligence, history] = await Promise.all([
         getMeeting(meetingId),
         listMeetingJobs(meetingId),
         getMeetingTranscript(meetingId),
+        getMeetingIntelligence(meetingId),
+        listReviewHistory(meetingId),
       ]);
       setSelectedMeeting(detail);
       setSelectedMeetingJobs(jobList);
       setSelectedTranscript(transcript);
+      setSelectedIntelligence(intelligence);
+      setSelectedReviewHistory(history);
       setActiveView("meeting-detail");
     } catch (err) {
       setAppError(err instanceof ApiError ? err.message : "Failed to load meeting.");
@@ -169,14 +185,18 @@ export function App() {
 
   async function handleRefreshSelectedMeeting() {
     if (!selectedMeeting) return;
-    const [detail, jobList, transcript] = await Promise.all([
+    const [detail, jobList, transcript, intelligence, history] = await Promise.all([
       getMeeting(selectedMeeting.id),
       listMeetingJobs(selectedMeeting.id),
       getMeetingTranscript(selectedMeeting.id),
+      getMeetingIntelligence(selectedMeeting.id),
+      listReviewHistory(selectedMeeting.id),
     ]);
     setSelectedMeeting(detail);
     setSelectedMeetingJobs(jobList);
     setSelectedTranscript(transcript);
+    setSelectedIntelligence(intelligence);
+    setSelectedReviewHistory(history);
     if (selectedWorkspaceId) {
       const list = await listMeetings(selectedWorkspaceId);
       setMeetings(list.items);
@@ -187,6 +207,8 @@ export function App() {
     setSelectedMeeting(null);
     setSelectedMeetingJobs([]);
     setSelectedTranscript(null);
+    setSelectedIntelligence(null);
+    setSelectedReviewHistory([]);
     setActiveView("meetings");
     if (selectedWorkspaceId) {
       await loadWorkspaceData(selectedWorkspaceId);
@@ -306,11 +328,15 @@ export function App() {
               meeting={selectedMeeting}
               jobs={selectedMeetingJobs}
               transcript={selectedTranscript}
+              intelligence={selectedIntelligence}
+              reviewHistory={selectedReviewHistory}
               role={activeWorkspace.role}
               onBack={() => {
                 setActiveView("meetings");
                 setSelectedMeeting(null);
                 setSelectedTranscript(null);
+                setSelectedIntelligence(null);
+                setSelectedReviewHistory([]);
               }}
               onRefresh={handleRefreshSelectedMeeting}
               onDeleted={() => void handleMeetingDeleted()}
@@ -340,7 +366,7 @@ export function App() {
       </div>
 
       <footer className="app-footer app-footer--wide">
-        <span>MeetMind · Phase 2 Audio &amp; TinyASR</span>
+        <span>MeetMind · Phase 3A AI Meeting Intelligence</span>
         <span>Local-first · Human review required</span>
       </footer>
     </div>

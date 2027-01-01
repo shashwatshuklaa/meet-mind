@@ -13,6 +13,7 @@ from app.core.security import utcnow
 from app.models.job import ProcessingJob
 from app.models.meeting import AudioAsset, Meeting, Participant
 from app.models.transcript import Speaker, SpeakerAssignment, Transcript, TranscriptSegment
+from app.providers.llm import LLMProvider
 from app.providers.transcription import (
     SegmentDraft,
     TinyASRSubprocessProvider,
@@ -29,6 +30,7 @@ from app.services.audio_processing import (
     temporary_audio_workdir,
 )
 from app.services.audit import record_audit_event
+from app.services.intelligence_pipeline import execute_extract_stage
 from app.services.jobs import (
     acquire_next_job,
     complete_job,
@@ -624,8 +626,9 @@ def run_next_job(
     settings: Settings,
     storage: LocalAudioStorage | None = None,
     transcription_provider: TranscriptionProvider | None = None,
+    llm_provider: LLMProvider | None = None,
 ) -> JobRunResult | None:
-    """Acquire and execute at most one sequential Phase 2 job (normalize/transcribe)."""
+    """Acquire and execute at most one sequential job (normalize/transcribe/extract)."""
     active_storage = storage or LocalAudioStorage(settings.storage_dir)
     active_provider = transcription_provider or _default_provider(settings)
 
@@ -660,6 +663,15 @@ def run_next_job(
             storage=active_storage,
             provider=active_provider,
         )
+    if stage == "extract":
+        final_status, detail = execute_extract_stage(
+            session_factory,
+            job_id=job_id,
+            worker_id=worker_id,
+            settings=settings,
+            llm_provider=llm_provider,
+        )
+        return JobRunResult(job_id=job_id, stage="extract", status=final_status, detail=detail)
 
     # Other stages belong to Phase 3+ and are left unimplemented intentionally.
     with session_factory() as db:

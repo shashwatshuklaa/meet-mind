@@ -71,6 +71,20 @@ class Settings(BaseSettings):
     tinyasr_threads: int = Field(default=2, ge=1, le=16)
     tinyasr_subprocess_timeout_seconds: int = Field(default=600, ge=10, le=3600)
 
+    # Local AI Extraction (Ollama, sequential, keep_alive: 0)
+    ollama_base_url: str = Field(default="http://127.0.0.1:11434", min_length=1, max_length=255)
+    ollama_model: str = Field(default="qwen2.5:1.5b", min_length=1, max_length=120)
+    ollama_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    ollama_num_ctx: int = Field(default=3072, ge=512, le=16384)
+    ollama_repeat_penalty: float = Field(default=1.15, ge=1.0, le=2.0)
+    ollama_num_predict_p1: int = Field(default=1280, ge=128, le=4096)
+    ollama_num_predict_p2: int = Field(default=1024, ge=128, le=4096)
+    extraction_chunk_max_chars: int = Field(default=2400, ge=400, le=8000)
+    extraction_max_retries_per_chunk: int = Field(default=1, ge=0, le=3)
+    extraction_prompt_version: str = Field(
+        default="2P_v3_zeroshot_turnid_v1", min_length=1, max_length=64
+    )
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:
@@ -107,6 +121,14 @@ class Settings(BaseSettings):
             if not origin.startswith(("http://", "https://")):
                 raise ValueError("Each CORS origin must start with 'http://' or 'https://'.")
         return ",".join(origins)
+
+    @field_validator("ollama_base_url")
+    @classmethod
+    def validate_ollama_base_url(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        if not cleaned.startswith(("http://", "https://")):
+            raise ValueError("OLLAMA_BASE_URL must start with 'http://' or 'https://'.")
+        return cleaned
 
     @field_validator("audio_allowed_extensions")
     @classmethod

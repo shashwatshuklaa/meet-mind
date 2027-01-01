@@ -31,6 +31,7 @@ testpaths = ["tests"]
 addopts = "-q"
 markers = [
     "native: tests requiring locally installed libtinyasr.so, ASR model, and Silero VAD",
+    "ollama: tests requiring a running local Ollama server with qwen2.5:1.5b",
 ]
 
 [tool.ruff]

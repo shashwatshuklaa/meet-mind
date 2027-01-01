@@ -14,6 +14,7 @@ from app.api.routes.audio import router as audio_router
 from app.api.routes.audit import router as audit_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
+from app.api.routes.intelligence import router as intelligence_router
 from app.api.routes.jobs import router as jobs_router
 from app.api.routes.meetings import router as meetings_router
 from app.api.routes.speakers import router as speakers_router
@@ -129,6 +130,7 @@ def create_app() -> FastAPI:
     app.include_router(jobs_router, prefix=api_prefix)
     app.include_router(transcripts_router, prefix=api_prefix)
     app.include_router(speakers_router, prefix=api_prefix)
+    app.include_router(intelligence_router, prefix=api_prefix)
     app.include_router(audit_router, prefix=api_prefix)
     return app
 
