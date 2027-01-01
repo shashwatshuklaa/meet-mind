@@ -572,6 +572,18 @@ def test_filters_live_speakers_pagination_and_tenant_isolation(
                 db.commit()
 
             # Speaker filter works via live join.
+            ws_speakers = viewer.get(f"/api/v1/workspaces/{ws_a}/speakers")
+            assert ws_speakers.status_code == 200
+            assert ws_speakers.json() == [
+                {
+                    "id": str(sp_maya_id),
+                    "meeting_id": str(mtg_new_id),
+                    "meeting_title": "New Review",
+                    "label": "Maya Lin",
+                }
+            ]
+            assert client_b.get(f"/api/v1/workspaces/{ws_a}/speakers").status_code == 404
+
             sp_resp = client_a.post(
                 f"/api/v1/workspaces/{ws_a}/search",
                 json={"query": "backup automation", "speaker_id": str(sp_maya_id)},

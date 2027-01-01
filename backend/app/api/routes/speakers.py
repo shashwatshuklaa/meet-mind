@@ -13,12 +13,13 @@ from app.api.deps import (
     get_client_ip,
     require_csrf,
     require_meeting_access,
+    require_workspace_access,
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import utcnow
 from app.db.session import get_db_session
-from app.models.meeting import Participant
+from app.models.meeting import Meeting, Participant
 from app.models.transcript import Speaker, SpeakerAssignment, Transcript, TranscriptSegment
 from app.schemas.transcript import (
     BulkSpeakerAssignRequest,
@@ -27,6 +28,7 @@ from app.schemas.transcript import (
     SpeakerCreateRequest,
     SpeakerResponse,
     SpeakerUpdateRequest,
+    WorkspaceSpeakerResponse,
 )
 from app.services.audit import record_audit_event
 from app.services.search_indexing import invalidate_on_speaker_change
@@ -76,6 +78,39 @@ def _validate_speaker_in_meeting(
             message="Speaker not found in this meeting.",
         )
     return speaker
+
+
+@router.get(
+    "/workspaces/{workspace_id}/speakers",
+    response_model=list[WorkspaceSpeakerResponse],
+)
+def list_workspace_speakers(
+    workspace_id: uuid.UUID,
+    auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db_session),
+) -> list[WorkspaceSpeakerResponse]:
+    """List speakers across non-deleted meetings in an accessible workspace."""
+    workspace, _ = require_workspace_access(
+        db, workspace_id=workspace_id, user_id=auth.user.id, min_role="viewer"
+    )
+    rows = db.execute(
+        select(Speaker.id, Speaker.meeting_id, Meeting.title, Speaker.label)
+        .join(
+            Meeting,
+            (Meeting.id == Speaker.meeting_id) & (Meeting.workspace_id == Speaker.workspace_id),
+        )
+        .where(Speaker.workspace_id == workspace.id, Meeting.deleted_at.is_(None))
+        .order_by(Speaker.label.asc(), Meeting.title.asc(), Speaker.id.asc())
+    ).all()
+    return [
+        WorkspaceSpeakerResponse(
+            id=row.id,
+            meeting_id=row.meeting_id,
+            meeting_title=row.title,
+            label=row.label,
+        )
+        for row in rows
+    ]
 
 
 @router.get("/meetings/{meeting_id}/speakers", response_model=list[SpeakerResponse])

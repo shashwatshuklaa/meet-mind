@@ -56,6 +56,7 @@ describe("MeetMind Phase 1 UI", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     setCsrfToken(null);
+    window.history.replaceState(null, "", "/");
   });
 
   afterEach(() => {

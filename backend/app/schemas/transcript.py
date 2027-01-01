@@ -32,6 +32,13 @@ class SpeakerResponse(ResponseModel):
     updated_at: datetime
 
 
+class WorkspaceSpeakerResponse(ResponseModel):
+    id: uuid.UUID
+    meeting_id: uuid.UUID
+    meeting_title: str
+    label: str
+
+
 class SpeakerAssignmentUpdateRequest(RequestModel):
     speaker_id: uuid.UUID | None = None
 

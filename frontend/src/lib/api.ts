@@ -12,6 +12,9 @@ import type {
   Participant,
   ProcessingJob,
   ReviewRecord,
+  SearchHealthResponse,
+  SearchRequestPayload,
+  SearchResponse,
   SegmentSpeaker,
   SessionInfo,
   Speaker,
@@ -19,6 +22,7 @@ import type {
   TranscriptSegment,
   Workspace,
   WorkspaceRole,
+  WorkspaceSpeakerOption,
 } from "../types/domain";
 
 export interface LivenessPayload {
@@ -609,6 +613,38 @@ export function updateActionItem(
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+    },
+    true,
+  );
+}
+
+// Historical Meeting Search (Phase 3B)
+export function listWorkspaceSpeakers(
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceSpeakerOption[]> {
+  return apiRequest<WorkspaceSpeakerOption[]>(`/workspaces/${workspaceId}/speakers`, { signal });
+}
+
+export function getSearchHealth(
+  workspaceId: string,
+  signal?: AbortSignal,
+): Promise<SearchHealthResponse> {
+  return apiRequest<SearchHealthResponse>(`/workspaces/${workspaceId}/search/health`, { signal });
+}
+
+export function searchWorkspaceMeetings(
+  workspaceId: string,
+  payload: SearchRequestPayload,
+  signal?: AbortSignal,
+): Promise<SearchResponse> {
+  return apiRequest<SearchResponse>(
+    `/workspaces/${workspaceId}/search`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
     },
     true,
   );

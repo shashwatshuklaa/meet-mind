@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   ArrowLeft,
   FileAudio,
@@ -63,6 +63,9 @@ interface MeetingDetailViewProps {
   intelligence: IntelligencePayload | null;
   reviewHistory: ReviewRecord[];
   role: WorkspaceRole;
+  initialSeekMs?: number | null;
+  highlightSegmentId?: string | null;
+  backLabel?: string;
   onBack: () => void;
   onRefresh: () => Promise<void>;
   onDeleted: () => void;
@@ -75,6 +78,9 @@ export function MeetingDetailView({
   intelligence,
   reviewHistory,
   role,
+  initialSeekMs = null,
+  highlightSegmentId = null,
+  backLabel = "All meetings",
   onBack,
   onRefresh,
   onDeleted,
@@ -99,6 +105,36 @@ export function MeetingDetailView({
 
   const originalAssets = meeting.audio_assets.filter((asset) => asset.kind === "original");
   const primaryAsset = originalAssets[0] ?? meeting.audio_assets[0] ?? null;
+
+  // Apply deep-link audio seek safely when audio is available (and after metadata loads).
+  useEffect(() => {
+    if (initialSeekMs === null || initialSeekMs < 0) {
+      return;
+    }
+    const targetMs = Math.max(0, initialSeekMs);
+    setCurrentTimeMs(targetMs);
+
+    const audioEl = primaryAudioRef.current;
+    if (!audioEl || !primaryAsset) {
+      return;
+    }
+    const targetSeconds = targetMs / 1000;
+    const applySeek = () => {
+      try {
+        audioEl.currentTime = targetSeconds;
+      } catch {
+        // Ignore seek errors when browser media buffer is not yet seekable.
+      }
+    };
+    if (audioEl.readyState >= 1) {
+      applySeek();
+      return;
+    }
+    audioEl.addEventListener("loadedmetadata", applySeek, { once: true });
+    return () => {
+      audioEl.removeEventListener("loadedmetadata", applySeek);
+    };
+  }, [initialSeekMs, meeting.id, primaryAsset]);
 
   function handleSeekToMs(ms: number) {
     const audioEl = primaryAudioRef.current;
@@ -204,7 +240,7 @@ export function MeetingDetailView({
       <div className="detail-topbar">
         <button type="button" className="btn btn--ghost btn--sm" onClick={onBack}>
           <ArrowLeft size={14} aria-hidden="true" />
-          All meetings
+          {backLabel}
         </button>
 
         {isOwner && !confirmDelete && (
@@ -351,6 +387,7 @@ export function MeetingDetailView({
         hasAudio={originalAssets.length > 0}
         canEdit={canEdit}
         currentTimeMs={currentTimeMs}
+        highlightSegmentId={highlightSegmentId}
         onSeekToMs={handleSeekToMs}
         onRefresh={onRefresh}
       />

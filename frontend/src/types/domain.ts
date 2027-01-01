@@ -315,3 +315,89 @@ export interface ProcessingJob {
   created_at: string;
   updated_at: string;
 }
+
+// Historical Meeting Search (Phase 3B)
+export type SearchMode = "hybrid" | "fts";
+export type EffectiveSearchMode = "hybrid" | "fts" | "fts_fallback";
+export type MatchType = "hybrid" | "lexical" | "semantic";
+
+export const MAX_SEARCH_CANDIDATE_POOL = 100;
+export const MAX_SEARCH_OFFSET = MAX_SEARCH_CANDIDATE_POOL - 1;
+
+export interface WorkspaceSpeakerOption {
+  id: string;
+  meeting_id: string;
+  meeting_title: string;
+  label: string;
+}
+
+export interface SearchRequestPayload {
+  query: string;
+  meeting_id?: string | null;
+  speaker_id?: string | null;
+  date_from?: string | null;
+  date_to?: string | null;
+  mode?: SearchMode;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SnippetHighlight {
+  start: number;
+  end: number;
+}
+
+export interface SearchSpeakerInfo {
+  speaker_id: string;
+  label: string;
+}
+
+export interface SearchScores {
+  rrf: number;
+  lexical_rank: number | null;
+  semantic_rank: number | null;
+}
+
+export interface SearchResultItem {
+  chunk_id: string;
+  meeting_id: string;
+  meeting_title: string;
+  meeting_date: string;
+  transcript_id: string;
+  primary_segment_id: string;
+  segment_ids: string[];
+  start_ms: number;
+  end_ms: number;
+  speakers: SearchSpeakerInfo[];
+  snippet: string;
+  snippet_highlights: SnippetHighlight[];
+  match_type: MatchType;
+  embedding_stale: boolean;
+  scores: SearchScores;
+}
+
+export interface SearchResponse {
+  query: string;
+  requested_mode: SearchMode;
+  effective_mode: EffectiveSearchMode;
+  degraded_reason: string | null;
+  embedding_version: string;
+  rrf_k: number;
+  total_candidates: number;
+  candidates_truncated: boolean;
+  limit: number;
+  offset: number;
+  items: SearchResultItem[];
+}
+
+export interface SearchHealthResponse {
+  status: "ok" | "degraded" | "unavailable";
+  database_ok: boolean;
+  fts_available: boolean;
+  pgvector_available: boolean;
+  semantic_available: boolean;
+  model_name: string;
+  embedding_dim: number;
+  embedding_version: string;
+  detail: string | null;
+}

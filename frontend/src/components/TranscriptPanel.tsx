@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Check, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertTriangle, Check, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
 
 import {
   ApiError,
@@ -31,6 +31,7 @@ interface TranscriptPanelProps {
   hasAudio: boolean;
   canEdit: boolean;
   currentTimeMs: number;
+  highlightSegmentId?: string | null;
   onSeekToMs: (ms: number) => void;
   onRefresh: () => Promise<void>;
 }
@@ -42,6 +43,7 @@ export function TranscriptPanel({
   hasAudio,
   canEdit,
   currentTimeMs,
+  highlightSegmentId = null,
   onSeekToMs,
   onRefresh,
 }: TranscriptPanelProps) {
@@ -52,6 +54,31 @@ export function TranscriptPanel({
   const [segmentDraft, setSegmentDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
+
+  const targetMissing = Boolean(
+    highlightSegmentId &&
+      transcript &&
+      !transcript.segments.some((seg) => seg.id === highlightSegmentId),
+  );
+
+  useEffect(() => {
+    if (!highlightSegmentId || !transcript) {
+      return;
+    }
+    const targetEl = rowRefs.current[highlightSegmentId];
+    if (!targetEl || typeof targetEl.scrollIntoView !== "function") {
+      return;
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    targetEl.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [highlightSegmentId, transcript]);
 
   const txJobs = jobs.filter((job) => job.stage === "transcribe" || job.stage === "normalize");
   const latestJob = txJobs[0] ?? null;
@@ -188,6 +215,15 @@ export function TranscriptPanel({
         </p>
       )}
 
+      {targetMissing && (
+        <div className="status-banner status-banner--warn" role="status">
+          <AlertTriangle size={15} aria-hidden="true" />
+          <span>
+            The linked transcript segment could not be found in the current transcript version.
+          </span>
+        </div>
+      )}
+
       {!transcript ? (
         <div className="empty-inline">
           {hasAudio
@@ -294,13 +330,23 @@ export function TranscriptPanel({
               {transcript.segments.map((segment) => {
                 const isActive =
                   currentTimeMs >= segment.start_ms && currentTimeMs < segment.end_ms;
+                const isSearchTarget = Boolean(
+                  highlightSegmentId && segment.id === highlightSegmentId,
+                );
                 const isEdited = segment.display_text !== segment.raw_text;
                 const isEditing = editingSegmentId === segment.id;
 
                 return (
                   <li
                     key={segment.id}
-                    className={`transcript-row ${isActive ? "transcript-row--active" : ""}`}
+                    ref={(node) => {
+                      rowRefs.current[segment.id] = node;
+                    }}
+                    data-segment-id={segment.id}
+                    aria-current={isSearchTarget ? "location" : undefined}
+                    className={`transcript-row ${isActive ? "transcript-row--active" : ""} ${
+                      isSearchTarget ? "transcript-row--search-target" : ""
+                    }`}
                   >
                     <div className="transcript-row__gutter">
                       <button
