@@ -305,12 +305,25 @@ def test_end_to_end_stereo_pipeline_idempotency_retry_and_speakers(
         }
 
         # Idempotent retry of transcribe job does NOT duplicate transcript row!
+        # Also confirm Phase 3B.3 auto-enqueued an embed job on transcript completion.
         with session_factory() as db:
+            embed_jobs = (
+                db.execute(
+                    select(ProcessingJob).where(
+                        ProcessingJob.meeting_id == uuid.UUID(meeting_id),
+                        ProcessingJob.stage == "embed",
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(embed_jobs) == 1
             tx_job = db.execute(
                 select(ProcessingJob).where(ProcessingJob.id == tx_ok.job_id)
             ).scalar_one()
             tx_job.status = "queued"
-            tx_job.available_at = utcnow()
+            # Schedule before the auto-enqueued embed job so run_next_job executes tx_job.
+            tx_job.available_at = tx_job.created_at
             db.commit()
 
         tx_rerun = run_next_job(

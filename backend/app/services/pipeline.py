@@ -13,6 +13,7 @@ from app.core.security import utcnow
 from app.models.job import ProcessingJob
 from app.models.meeting import AudioAsset, Meeting, Participant
 from app.models.transcript import Speaker, SpeakerAssignment, Transcript, TranscriptSegment
+from app.providers.embedding import EmbeddingProvider
 from app.providers.llm import LLMProvider
 from app.providers.transcription import (
     SegmentDraft,
@@ -40,6 +41,7 @@ from app.services.jobs import (
     recover_stale_leases,
     start_job,
 )
+from app.services.search_indexing import enqueue_transcript_embed_job, execute_embed_stage
 from app.services.storage import LocalAudioStorage
 
 logger = logging.getLogger(__name__)
@@ -609,6 +611,19 @@ def _execute_transcribe_stage(
                 "stereo_mode": metadata_json["stereo_mode"],
             },
         )
+        enqueue_transcript_embed_job(
+            db,
+            workspace_id=workspace_id,
+            meeting_id=meeting_id,
+            transcript_id=transcript.id,
+            embedding_model=settings.ollama_embed_model,
+            embedding_version=settings.embedding_version,
+            max_attempts=settings.job_default_max_attempts,
+            created_by=job.created_by,
+            debounce_seconds=0,
+            initial_state_status="pending",
+            use_stable_idempotency_key=True,
+        )
         db.commit()
 
     return JobRunResult(
@@ -627,8 +642,9 @@ def run_next_job(
     storage: LocalAudioStorage | None = None,
     transcription_provider: TranscriptionProvider | None = None,
     llm_provider: LLMProvider | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
 ) -> JobRunResult | None:
-    """Acquire and execute at most one sequential job (normalize/transcribe/extract)."""
+    """Acquire and execute at most one sequential job (normalize/transcribe/extract/embed)."""
     active_storage = storage or LocalAudioStorage(settings.storage_dir)
     active_provider = transcription_provider or _default_provider(settings)
 
@@ -672,15 +688,24 @@ def run_next_job(
             llm_provider=llm_provider,
         )
         return JobRunResult(job_id=job_id, stage="extract", status=final_status, detail=detail)
+    if stage == "embed":
+        final_status, detail = execute_embed_stage(
+            session_factory,
+            job_id=job_id,
+            worker_id=worker_id,
+            settings=settings,
+            embedding_provider=embedding_provider,
+        )
+        return JobRunResult(job_id=job_id, stage="embed", status=final_status, detail=detail)
 
-    # Other stages belong to Phase 3+ and are left unimplemented intentionally.
+    # Remaining unimplemented stages fail explicitly.
     with session_factory() as db:
         job = db.execute(select(ProcessingJob).where(ProcessingJob.id == job_id)).scalar_one()
         fail_job(
             db,
             job=job,
             error_code="stage_not_implemented",
-            error_detail=f"Worker stage '{stage}' is not implemented in Phase 2.",
+            error_detail=f"Worker stage '{stage}' is not implemented.",
             retryable=False,
         )
         db.commit()

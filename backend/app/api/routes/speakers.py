@@ -14,6 +14,7 @@ from app.api.deps import (
     require_csrf,
     require_meeting_access,
 )
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import utcnow
 from app.db.session import get_db_session
@@ -28,6 +29,7 @@ from app.schemas.transcript import (
     SpeakerUpdateRequest,
 )
 from app.services.audit import record_audit_event
+from app.services.search_indexing import invalidate_on_speaker_change
 
 router = APIRouter(tags=["speakers"])
 
@@ -188,6 +190,7 @@ def delete_speaker(
     speaker_id: uuid.UUID,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
 ) -> None:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
@@ -196,7 +199,29 @@ def delete_speaker(
         db, meeting_id=meeting.id, workspace_id=workspace.id, speaker_id=speaker_id
     )
     assert speaker is not None
+    affected_segment_ids = (
+        db.execute(
+            select(SpeakerAssignment.segment_id).where(
+                SpeakerAssignment.speaker_id == speaker.id,
+                SpeakerAssignment.workspace_id == workspace.id,
+            )
+        )
+        .scalars()
+        .all()
+    )
     db.delete(speaker)
+    db.flush()
+    if affected_segment_ids:
+        invalidate_on_speaker_change(
+            db,
+            workspace_id=workspace.id,
+            meeting_id=meeting.id,
+            segment_ids=affected_segment_ids,
+            embedding_model=settings.ollama_embed_model,
+            embedding_version=settings.embedding_version,
+            max_attempts=settings.job_default_max_attempts,
+            actor_id=auth.user.id,
+        )
     db.commit()
 
 
@@ -211,6 +236,7 @@ def assign_segment_speaker(
     request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
 ) -> SegmentSpeakerResponse:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
@@ -239,21 +265,36 @@ def assign_segment_speaker(
         select(SpeakerAssignment).where(SpeakerAssignment.segment_id == segment.id)
     ).scalar_one_or_none()
     now = utcnow()
+    new_speaker_id = speaker.id if speaker is not None else None
+    previous_speaker_id = assignment.speaker_id if assignment is not None else None
+    speaker_changed = assignment is None or previous_speaker_id != new_speaker_id
     if assignment is None:
         assignment = SpeakerAssignment(
             workspace_id=workspace.id,
             segment_id=segment.id,
-            speaker_id=speaker.id if speaker is not None else None,
+            speaker_id=new_speaker_id,
             source="manual",
             assigned_by=auth.user.id,
             assigned_at=now,
         )
         db.add(assignment)
     else:
-        assignment.speaker_id = speaker.id if speaker is not None else None
+        assignment.speaker_id = new_speaker_id
         assignment.source = "manual"
         assignment.assigned_by = auth.user.id
         assignment.assigned_at = now
+    db.flush()
+    if speaker_changed:
+        invalidate_on_speaker_change(
+            db,
+            workspace_id=workspace.id,
+            meeting_id=meeting.id,
+            segment_ids=[segment.id],
+            embedding_model=settings.ollama_embed_model,
+            embedding_version=settings.embedding_version,
+            max_attempts=settings.job_default_max_attempts,
+            actor_id=auth.user.id,
+        )
 
     record_audit_event(
         db,
@@ -286,6 +327,7 @@ def bulk_assign_speaker(
     payload: BulkSpeakerAssignRequest,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, int]:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
@@ -314,25 +356,42 @@ def bulk_assign_speaker(
         )
 
     now = utcnow()
+    new_speaker_id = speaker.id if speaker is not None else None
+    changed_segment_ids: list[uuid.UUID] = []
     for segment in segments:
         assignment = db.execute(
             select(SpeakerAssignment).where(SpeakerAssignment.segment_id == segment.id)
         ).scalar_one_or_none()
         if assignment is None:
+            changed_segment_ids.append(segment.id)
             db.add(
                 SpeakerAssignment(
                     workspace_id=workspace.id,
                     segment_id=segment.id,
-                    speaker_id=speaker.id if speaker is not None else None,
+                    speaker_id=new_speaker_id,
                     source="manual",
                     assigned_by=auth.user.id,
                     assigned_at=now,
                 )
             )
         else:
-            assignment.speaker_id = speaker.id if speaker is not None else None
+            if assignment.speaker_id != new_speaker_id:
+                changed_segment_ids.append(segment.id)
+            assignment.speaker_id = new_speaker_id
             assignment.source = "manual"
             assignment.assigned_by = auth.user.id
             assignment.assigned_at = now
+    db.flush()
+    if changed_segment_ids:
+        invalidate_on_speaker_change(
+            db,
+            workspace_id=workspace.id,
+            meeting_id=meeting.id,
+            segment_ids=changed_segment_ids,
+            embedding_model=settings.ollama_embed_model,
+            embedding_version=settings.embedding_version,
+            max_attempts=settings.job_default_max_attempts,
+            actor_id=auth.user.id,
+        )
     db.commit()
     return {"updated_count": len(segments)}

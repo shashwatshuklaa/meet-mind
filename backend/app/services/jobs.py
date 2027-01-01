@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -63,6 +63,7 @@ def enqueue_job(
     idempotency_key: str | None = None,
     max_attempts: int = 3,
     created_by: uuid.UUID | None = None,
+    available_at: datetime | None = None,
 ) -> tuple[ProcessingJob, bool]:
     """Create a durable queued job idempotently per (workspace_id, idempotency_key).
 
@@ -88,7 +89,7 @@ def enqueue_job(
         idempotency_key=idempotency_key,
         attempt=0,
         max_attempts=max_attempts,
-        available_at=utcnow(),
+        available_at=available_at if available_at is not None else utcnow(),
         created_by=created_by,
     )
     try:

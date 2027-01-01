@@ -33,6 +33,7 @@ from app.schemas.transcript import (
 )
 from app.services.audit import record_audit_event
 from app.services.jobs import enqueue_job
+from app.services.search_indexing import invalidate_on_segment_edit
 
 router = APIRouter(tags=["transcripts"])
 
@@ -226,6 +227,7 @@ def update_transcript_segment(
     request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
 ) -> TranscriptSegmentResponse:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
@@ -252,7 +254,22 @@ def update_transcript_segment(
         )
 
     # Preserve immutable raw_text; only update display_text.
-    segment.display_text = payload.display_text.strip()
+    new_text = payload.display_text.strip()
+    changed = segment.display_text != new_text
+    segment.display_text = new_text
+    if changed:
+        db.flush()
+        invalidate_on_segment_edit(
+            db,
+            workspace_id=workspace.id,
+            meeting_id=meeting.id,
+            transcript_id=segment.transcript_id,
+            segment_id=segment.id,
+            embedding_model=settings.ollama_embed_model,
+            embedding_version=settings.embedding_version,
+            max_attempts=settings.job_default_max_attempts,
+            actor_id=auth.user.id,
+        )
     record_audit_event(
         db,
         event_type="transcript.segment_edited",
