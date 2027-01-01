@@ -72,6 +72,12 @@ class Transcript(Base):
         ),
         UniqueConstraint("meeting_id", "version", name="uq_transcripts_meeting_version"),
         UniqueConstraint("id", "workspace_id", name="uq_transcripts_id_workspace"),
+        UniqueConstraint(
+            "id",
+            "meeting_id",
+            "workspace_id",
+            name="uq_transcripts_id_meeting_workspace",
+        ),
         CheckConstraint("version >= 1", name="ck_transcripts_version_positive"),
         CheckConstraint(
             "source IN ('tinyasr', 'user_edited')",
@@ -130,6 +136,12 @@ class TranscriptSegment(Base):
         ),
         UniqueConstraint("transcript_id", "segment_index", name="uq_segments_transcript_index"),
         UniqueConstraint("id", "workspace_id", name="uq_segments_id_workspace"),
+        UniqueConstraint(
+            "id",
+            "transcript_id",
+            "workspace_id",
+            name="uq_segments_id_transcript_workspace",
+        ),
         CheckConstraint("segment_index >= 0", name="ck_segments_index_nonneg"),
         CheckConstraint("start_ms >= 0", name="ck_segments_start_nonneg"),
         CheckConstraint("end_ms >= start_ms", name="ck_segments_end_ge_start"),

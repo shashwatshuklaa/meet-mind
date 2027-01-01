@@ -9,6 +9,12 @@ from app.models.intelligence import (
 )
 from app.models.job import JobStage, JobStatus, ProcessingJob
 from app.models.meeting import AudioAsset, AudioAssetKind, Meeting, MeetingStatus, Participant
+from app.models.search import (
+    IndexStatus,
+    SearchChunkSegment,
+    TranscriptIndexState,
+    TranscriptSearchChunk,
+)
 from app.models.transcript import (
     Speaker,
     SpeakerAssignment,
@@ -28,6 +34,7 @@ __all__ = [
     "Decision",
     "EvidenceReference",
     "ExtractionRun",
+    "IndexStatus",
     "JobStage",
     "JobStatus",
     "Meeting",
@@ -37,10 +44,13 @@ __all__ = [
     "Participant",
     "ProcessingJob",
     "ReviewRecord",
+    "SearchChunkSegment",
     "Speaker",
     "SpeakerAssignment",
     "SpeakerAssignmentSource",
     "Transcript",
+    "TranscriptIndexState",
+    "TranscriptSearchChunk",
     "TranscriptSegment",
     "TranscriptSource",
     "User",
