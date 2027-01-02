@@ -63,6 +63,7 @@ jobs:
       - name: Run tests (PostgreSQL integration tests required)
         env:
           REQUIRE_PG_TESTS: "1"
+          APP_ENV: "test"
         run: |
           set -euo pipefail
           uv run pytest -v -ra

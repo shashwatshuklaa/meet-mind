@@ -292,10 +292,12 @@ def run_two_pass_extraction(
     failed_chunks = 0
     chunk_logs: list[dict[str, Any]] = []
     errors: list[str] = []
+    prompt_sanitization_flags: set[str] = set()
 
     try:
         for idx, chunk in enumerate(chunks):
-            user_prompt, _ = format_turns_for_prompt(chunk)
+            user_prompt, chunk_prompt_flags = format_turns_for_prompt(chunk)
+            prompt_sanitization_flags.update(chunk_prompt_flags)
             p1_obj, p1_meta = _call_structured_with_retry(
                 provider,
                 system_prompt=PASS1_SYSTEM_PROMPT,
@@ -406,6 +408,7 @@ def run_two_pass_extraction(
         key_outcomes=_dedupe_strings(outcomes),
         decisions_raw=decisions_raw,
         actions_raw=actions_raw,
+        extra_transcript_flags=sorted(prompt_sanitization_flags),
     )
     status: Literal["completed", "partial_completed", "failed"] = (
         "completed" if failed_chunks == 0 else "partial_completed"

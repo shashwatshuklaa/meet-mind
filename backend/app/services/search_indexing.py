@@ -21,7 +21,14 @@ from app.models.search import (
 from app.models.transcript import Transcript, TranscriptSegment
 from app.providers.embedding import EmbeddingError, EmbeddingProvider, OllamaEmbeddingProvider
 from app.services.audit import record_audit_event
-from app.services.jobs import complete_job, enqueue_job, fail_job, heartbeat_job, start_job
+from app.services.jobs import (
+    complete_job,
+    enqueue_job,
+    fail_job,
+    heartbeat_job,
+    start_job,
+    worker_owns_active_lease,
+)
 from app.services.search_chunking import (
     ChunkableSegment,
     SearchChunkDraft,
@@ -542,7 +549,16 @@ def execute_embed_stage(
 
     # Phase A: short DB transaction — validate scoping, snapshot segments, reuse matching vectors.
     with session_factory() as db:
-        job = db.execute(select(ProcessingJob).where(ProcessingJob.id == job_id)).scalar_one()
+        job = db.execute(
+            select(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not worker_owns_active_lease(job, worker_id):
+            db.rollback()
+            return "lease_lost", {"error_code": "lease_lost"}
+        assert job is not None
         meeting = db.execute(
             select(Meeting).where(
                 Meeting.id == job.meeting_id,
@@ -664,8 +680,15 @@ def execute_embed_stage(
         for batch_idx, batch in enumerate(batches):
             with session_factory() as db:
                 job = db.execute(
-                    select(ProcessingJob).where(ProcessingJob.id == job_id)
-                ).scalar_one()
+                    select(ProcessingJob)
+                    .where(ProcessingJob.id == job_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                ).scalar_one_or_none()
+                if not worker_owns_active_lease(job, worker_id):
+                    db.rollback()
+                    return "lease_lost", {"error_code": "lease_lost"}
+                assert job is not None
                 if job.cancel_requested_at is not None:
                     job.status = "cancelled"
                     job.lease_owner = None
@@ -714,8 +737,14 @@ def execute_embed_stage(
             total_elapsed_s += batch_res.elapsed_seconds
     except EmbeddingError as exc:
         with session_factory() as db:
-            job = db.execute(select(ProcessingJob).where(ProcessingJob.id == job_id)).scalar_one()
-            if job.lease_owner == worker_id and job.status in {"leased", "running"}:
+            job = db.execute(
+                select(ProcessingJob)
+                .where(ProcessingJob.id == job_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if worker_owns_active_lease(job, worker_id):
+                assert job is not None
                 fail_job(
                     db,
                     job=job,
@@ -745,7 +774,15 @@ def execute_embed_stage(
 
     # Phase C: short DB transaction — verify lease, cancellation & source freshness before commit.
     with session_factory() as db:
-        job = db.execute(select(ProcessingJob).where(ProcessingJob.id == job_id)).scalar_one()
+        job = db.execute(
+            select(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not worker_owns_active_lease(job, worker_id):
+            db.rollback()
+            return "lease_lost", {"error_code": "lease_lost"}
         if job.cancel_requested_at is not None:
             job.status = "cancelled"
             job.lease_owner = None

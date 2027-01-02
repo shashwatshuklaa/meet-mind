@@ -26,6 +26,7 @@ class JobResponse(ResponseModel):
     idempotency_key: str | None
     attempt: int
     max_attempts: int
+    manual_retry_count: int = 0
     available_at: datetime
     lease_expires_at: datetime | None
     heartbeat_at: datetime | None

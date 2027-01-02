@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, text
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import reset_auth_rate_limiters
@@ -25,6 +24,7 @@ from app.models.transcript import Transcript
 from app.providers.transcription import ChunkTranscriptionOutput, TranscriptionError, WordTimestamp
 from app.services.audio_processing import AudioChunkPlan
 from app.services.pipeline import run_next_job
+from tests.pg_safety import assert_safe_for_truncate, resolve_pg_test_url
 
 
 def _make_wav_bytes(
@@ -58,30 +58,7 @@ def _make_wav_bytes(
 
 
 def _pg_url() -> str | None:
-    url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not url or not url.startswith("postgresql+psycopg://"):
-        return None
-    engine = create_engine(url, connect_args={"connect_timeout": 2})
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-            has_transcripts = bool(
-                conn.execute(
-                    text(
-                        "SELECT EXISTS ("
-                        "SELECT 1 FROM information_schema.tables "
-                        "WHERE table_schema = 'public' AND table_name = 'transcripts'"
-                        ")"
-                    )
-                ).scalar()
-            )
-            if not has_transcripts:
-                return None
-    except OperationalError:
-        return None
-    finally:
-        engine.dispose()
-    return url
+    return resolve_pg_test_url(required_tables=("transcripts",))
 
 
 PG_URL = _pg_url()
@@ -169,6 +146,7 @@ def pg_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[dict[st
     session_factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     def truncate_all() -> None:
+        assert_safe_for_truncate(PG_URL)
         with engine.begin() as conn:
             conn.execute(
                 text(

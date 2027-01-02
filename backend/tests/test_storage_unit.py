@@ -119,7 +119,8 @@ def test_storage_rejects_disguised_non_audio_and_cleans_up(tmp_path: Path) -> No
             allowed_extensions=frozenset({".wav"}),
         )
     assert exc_info.value.status_code == 415
-    assert list((tmp_path / "store" / str(ws_id)).iterdir()) == []
+    ws_dir = tmp_path / "store" / str(ws_id)
+    assert not ws_dir.exists() or list(ws_dir.iterdir()) == []
 
 
 def test_storage_rejects_oversized_upload_and_cleans_up(tmp_path: Path) -> None:
@@ -137,7 +138,8 @@ def test_storage_rejects_oversized_upload_and_cleans_up(tmp_path: Path) -> None:
             allowed_extensions=frozenset({".wav"}),
         )
     assert exc_info.value.status_code == 413
-    assert list((tmp_path / "store" / str(ws_id)).iterdir()) == []
+    ws_dir = tmp_path / "store" / str(ws_id)
+    assert not ws_dir.exists() or list(ws_dir.iterdir()) == []
 
 
 def test_storage_rejects_empty_upload(tmp_path: Path) -> None:
@@ -177,3 +179,107 @@ def test_parse_byte_range_valid_and_invalid() -> None:
     ):
         with pytest.raises(RangeNotSatisfiableError):
             parse_byte_range(bad, 100)
+
+
+class _CountingFailLateStream:
+    """Stream that records bytes read and fails if more than one header read occurs."""
+
+    def __init__(self, first_chunk: bytes, *, max_reads: int = 1) -> None:
+        self._first = first_chunk
+        self._max_reads = max_reads
+        self.reads = 0
+
+    def read(self, size: int = -1) -> bytes:
+        self.reads += 1
+        if self.reads > self._max_reads:
+            raise AssertionError("Stream should have been rejected before reading further.")
+        return self._first[:size] if size > 0 else self._first
+
+
+class _TinyChunkStream:
+    def __init__(self, data: bytes, chunk_size: int = 2, fail_after: int | None = None) -> None:
+        self._data = data
+        self._chunk_size = chunk_size
+        self._fail_after = fail_after
+        self._pos = 0
+
+    def read(self, size: int = -1) -> bytes:
+        if self._fail_after is not None and self._pos >= self._fail_after:
+            raise OSError("Simulated mid-stream disconnect")
+        if self._pos >= len(self._data):
+            return b""
+        take = self._chunk_size if size <= 0 else min(self._chunk_size, size)
+        out = self._data[self._pos : self._pos + take]
+        self._pos += len(out)
+        return out
+
+
+def test_storage_rejects_bad_extension_and_magic_before_reading_full_stream(
+    tmp_path: Path,
+) -> None:
+    storage = LocalAudioStorage(tmp_path / "store")
+    ws_id = uuid.uuid4()
+
+    # Disallowed extension: zero reads, zero disk writes.
+    ext_stream = _CountingFailLateStream(make_wav_bytes(128), max_reads=0)
+    with pytest.raises(AppError) as ext_exc:
+        storage.save_stream(
+            workspace_id=ws_id,
+            asset_id=uuid.uuid4(),
+            stream=ext_stream,  # type: ignore[arg-type]
+            original_filename="payload.html",
+            max_bytes=1024 * 1024,
+            allowed_extensions=frozenset({".wav"}),
+        )
+    assert ext_exc.value.status_code == 415
+    assert ext_stream.reads == 0
+    assert not (tmp_path / "store" / str(ws_id)).exists()
+
+    # Disguised large non-audio: rejected on first read, zero disk writes.
+    magic_stream = _CountingFailLateStream(b"NOT_A_WAV" * 100, max_reads=1)
+    with pytest.raises(AppError) as magic_exc:
+        storage.save_stream(
+            workspace_id=ws_id,
+            asset_id=uuid.uuid4(),
+            stream=magic_stream,  # type: ignore[arg-type]
+            original_filename="disguised.wav",
+            max_bytes=1024 * 1024,
+            allowed_extensions=frozenset({".wav"}),
+        )
+    assert magic_exc.value.status_code == 415
+    assert magic_stream.reads == 1
+    assert not (tmp_path / "store" / str(ws_id)).exists()
+
+
+def test_storage_handles_truncated_headers_and_midstream_cleanup(tmp_path: Path) -> None:
+    storage = LocalAudioStorage(tmp_path / "store")
+    ws_id = uuid.uuid4()
+
+    # Truncated 10-byte WAV header delivered in 2-byte chunks -> 415, no directory created.
+    trunc_stream = _TinyChunkStream(b"RIFF\x24\x00\x00\x00WA", chunk_size=2)
+    with pytest.raises(AppError) as trunc_exc:
+        storage.save_stream(
+            workspace_id=ws_id,
+            asset_id=uuid.uuid4(),
+            stream=trunc_stream,  # type: ignore[arg-type]
+            original_filename="truncated.wav",
+            max_bytes=1024 * 1024,
+            allowed_extensions=frozenset({".wav"}),
+        )
+    assert trunc_exc.value.status_code == 415
+    assert not (tmp_path / "store" / str(ws_id)).exists()
+
+    # Valid header + mid-stream I/O error -> temp .uploading file removed cleanly.
+    wav_bytes = make_wav_bytes(1024)
+    failing_stream = _TinyChunkStream(wav_bytes, chunk_size=32, fail_after=128)
+    with pytest.raises(OSError, match="Simulated mid-stream disconnect"):
+        storage.save_stream(
+            workspace_id=ws_id,
+            asset_id=uuid.uuid4(),
+            stream=failing_stream,  # type: ignore[arg-type]
+            original_filename="cut.wav",
+            max_bytes=1024 * 1024,
+            allowed_extensions=frozenset({".wav"}),
+        )
+    ws_dir = tmp_path / "store" / str(ws_id)
+    assert not ws_dir.exists() or list(ws_dir.iterdir()) == []

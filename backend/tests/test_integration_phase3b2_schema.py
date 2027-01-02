@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pytest
 from sqlalchemy import create_engine, select, text
-from sqlalchemy.exc import DataError, IntegrityError, OperationalError
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
@@ -20,35 +20,17 @@ from app.models.search import (
 )
 from app.models.transcript import Transcript, TranscriptSegment
 from app.models.workspace import Workspace
+from tests.pg_safety import resolve_pg_test_url
 
 
 def _pg_url() -> str | None:
-    url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not url or not url.startswith("postgresql+psycopg://"):
-        return None
-    engine = create_engine(url, connect_args={"connect_timeout": 2})
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-            has_tables = bool(
-                conn.execute(
-                    text(
-                        "SELECT count(*) = 3 FROM information_schema.tables "
-                        "WHERE table_schema = 'public' AND table_name IN ("
-                        "'transcript_search_chunks', "
-                        "'search_chunk_segments', "
-                        "'transcript_index_states'"
-                        ")"
-                    )
-                ).scalar()
-            )
-            if not has_tables:
-                return None
-    except OperationalError:
-        return None
-    finally:
-        engine.dispose()
-    return url
+    return resolve_pg_test_url(
+        required_tables=(
+            "transcript_search_chunks",
+            "search_chunk_segments",
+            "transcript_index_states",
+        )
+    )
 
 
 PG_URL = _pg_url()

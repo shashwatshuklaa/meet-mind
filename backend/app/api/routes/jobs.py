@@ -8,13 +8,20 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import (
     AuthContext,
+    enforce_rate_limit,
     get_auth_context,
     get_client_ip,
+    get_embed_rate_limiter,
+    get_extract_rate_limiter,
+    get_job_retry_rate_limiter,
+    get_transcribe_rate_limiter,
+    get_upload_rate_limiter,
     require_csrf,
     require_meeting_access,
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import get_db_session
 from app.models.job import ProcessingJob
 from app.models.meeting import AudioAsset
@@ -76,6 +83,11 @@ def list_meeting_jobs(
     return [JobResponse.model_validate(row) for row in rows]
 
 
+_SUPPORTED_ENQUEUE_STAGES: frozenset[str] = frozenset(
+    {"normalize", "transcribe", "extract", "embed"}
+)
+
+
 @router.post(
     "/meetings/{meeting_id}/jobs",
     response_model=JobResponse,
@@ -89,10 +101,47 @@ def create_meeting_job(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
+    upload_limiter: SlidingWindowRateLimiter = Depends(get_upload_rate_limiter),
+    transcribe_limiter: SlidingWindowRateLimiter = Depends(get_transcribe_rate_limiter),
+    extract_limiter: SlidingWindowRateLimiter = Depends(get_extract_rate_limiter),
+    embed_limiter: SlidingWindowRateLimiter = Depends(get_embed_rate_limiter),
 ) -> JobResponse:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
     )
+    if payload.stage not in _SUPPORTED_ENQUEUE_STAGES:
+        raise AppError(
+            status_code=400,
+            code="unsupported_job_stage",
+            message=f"Job stage '{payload.stage}' cannot be enqueued directly.",
+        )
+
+    # Share scoped workspace/user rate-limit buckets with dedicated endpoints so
+    # callers cannot bypass throttling by hitting /meetings/{id}/jobs with new keys.
+    if payload.stage == "normalize":
+        enforce_rate_limit(
+            upload_limiter,
+            f"upload:ws:{workspace.id}:u:{auth.user.id}",
+            message="Too many audio processing requests. Please try again shortly.",
+        )
+    elif payload.stage == "transcribe":
+        enforce_rate_limit(
+            transcribe_limiter,
+            f"transcribe:ws:{workspace.id}:u:{auth.user.id}",
+            message="Too many transcription requests. Please try again shortly.",
+        )
+    elif payload.stage == "extract":
+        enforce_rate_limit(
+            extract_limiter,
+            f"extract:ws:{workspace.id}:u:{auth.user.id}",
+            message="Too many AI extraction requests. Please try again shortly.",
+        )
+    else:  # embed
+        enforce_rate_limit(
+            embed_limiter,
+            f"embed:ws:{workspace.id}:u:{auth.user.id}",
+            message="Too many indexing requests. Please try again shortly.",
+        )
     if payload.audio_asset_id is not None:
         asset = db.execute(
             select(AudioAsset.id).where(
@@ -152,21 +201,34 @@ def retry_meeting_job(
     request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
+    settings: Settings = Depends(get_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_job_retry_rate_limiter),
 ) -> JobResponse:
     job = _get_job_for_user(db, job_id=job_id, user_id=auth.user.id, min_role="editor")
-    retry_job(db, job=job)
+    enforce_rate_limit(
+        limiter,
+        f"job_retry:ws:{job.workspace_id}:u:{auth.user.id}",
+        message="Too many job retry requests. Please try again shortly.",
+    )
+    retried = retry_job(
+        db,
+        job_id=job.id,
+        workspace_id=job.workspace_id,
+        max_manual_retries=settings.job_max_manual_retries,
+    )
     record_audit_event(
         db,
         event_type="job.retried",
         resource_type="processing_job",
-        workspace_id=job.workspace_id,
+        workspace_id=retried.workspace_id,
         actor_id=auth.user.id,
-        resource_id=job.id,
+        resource_id=retried.id,
         ip_address=get_client_ip(request),
+        metadata={"manual_retry_count": retried.manual_retry_count},
     )
     db.commit()
-    db.refresh(job)
-    return JobResponse.model_validate(job)
+    db.refresh(retried)
+    return JobResponse.model_validate(retried)
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=JobResponse)

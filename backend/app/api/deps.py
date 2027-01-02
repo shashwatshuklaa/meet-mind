@@ -17,27 +17,144 @@ from app.models.user import User, UserSession
 from app.models.workspace import ROLE_RANK, Membership, Workspace, WorkspaceRole
 from app.services.storage import LocalAudioStorage
 
-# Module-level single-process auth rate limiter.
-_auth_limiter_cache: dict[tuple[int, int], SlidingWindowRateLimiter] = {}
+# Module-level single-process rate limiters keyed by (scope, max_attempts, window_seconds).
+_rate_limiter_cache: dict[tuple[str, int, int], SlidingWindowRateLimiter] = {}
+
+
+def _get_scoped_limiter(
+    scope: str, *, max_attempts: int, window_seconds: int
+) -> SlidingWindowRateLimiter:
+    key = (scope, max_attempts, window_seconds)
+    limiter = _rate_limiter_cache.get(key)
+    if limiter is None:
+        limiter = SlidingWindowRateLimiter(
+            max_attempts=max_attempts,
+            window_seconds=window_seconds,
+        )
+        _rate_limiter_cache[key] = limiter
+    return limiter
 
 
 def get_auth_rate_limiter(
     settings: Settings = Depends(get_settings),
 ) -> SlidingWindowRateLimiter:
-    key = (settings.auth_rate_limit_max_attempts, settings.auth_rate_limit_window_seconds)
-    limiter = _auth_limiter_cache.get(key)
-    if limiter is None:
-        limiter = SlidingWindowRateLimiter(
-            max_attempts=settings.auth_rate_limit_max_attempts,
-            window_seconds=settings.auth_rate_limit_window_seconds,
+    return _get_scoped_limiter(
+        "auth",
+        max_attempts=settings.auth_rate_limit_max_attempts,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+
+
+def get_login_ip_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "auth_login_ip",
+        max_attempts=settings.auth_rate_limit_max_attempts,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+
+
+def get_login_email_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "auth_login_email",
+        max_attempts=settings.auth_rate_limit_max_attempts,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+
+
+def get_register_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "auth_register",
+        max_attempts=settings.auth_rate_limit_max_attempts,
+        window_seconds=settings.auth_rate_limit_window_seconds,
+    )
+
+
+def get_upload_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "upload",
+        max_attempts=settings.upload_rate_limit_max_attempts,
+        window_seconds=settings.upload_rate_limit_window_seconds,
+    )
+
+
+def get_transcribe_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "transcribe",
+        max_attempts=settings.transcribe_rate_limit_max_attempts,
+        window_seconds=settings.transcribe_rate_limit_window_seconds,
+    )
+
+
+def get_extract_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "extract",
+        max_attempts=settings.extract_rate_limit_max_attempts,
+        window_seconds=settings.extract_rate_limit_window_seconds,
+    )
+
+
+def get_embed_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "embed",
+        max_attempts=settings.extract_rate_limit_max_attempts,
+        window_seconds=settings.extract_rate_limit_window_seconds,
+    )
+
+
+def get_search_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "search",
+        max_attempts=settings.search_rate_limit_max_attempts,
+        window_seconds=settings.search_rate_limit_window_seconds,
+    )
+
+
+def get_job_retry_rate_limiter(
+    settings: Settings = Depends(get_settings),
+) -> SlidingWindowRateLimiter:
+    return _get_scoped_limiter(
+        "job_retry",
+        max_attempts=settings.job_retry_rate_limit_max_attempts,
+        window_seconds=settings.job_retry_rate_limit_window_seconds,
+    )
+
+
+def enforce_rate_limit(
+    limiter: SlidingWindowRateLimiter,
+    key: str,
+    *,
+    message: str = "Too many requests. Please try again shortly.",
+) -> None:
+    """Enforce a sliding-window limit and raise a standard HTTP 429 AppError."""
+    allowed, retry_after = limiter.check_and_record(key)
+    if not allowed:
+        raise AppError(
+            status_code=429,
+            code="rate_limit_exceeded",
+            message=message,
+            headers={"Retry-After": str(retry_after)},
         )
-        _auth_limiter_cache[key] = limiter
-    return limiter
 
 
 def reset_auth_rate_limiters() -> None:
-    """Clear in-memory auth rate limiters (used by automated tests)."""
-    for limiter in _auth_limiter_cache.values():
+    """Clear in-memory rate limiters (used by automated tests)."""
+    for limiter in _rate_limiter_cache.values():
         limiter.reset()
 
 

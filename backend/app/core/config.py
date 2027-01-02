@@ -57,6 +57,18 @@ class Settings(BaseSettings):
     auth_rate_limit_max_attempts: int = Field(default=10, ge=1, le=1000)
     auth_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
 
+    # Expensive-endpoint rate limits (single-process in-memory sliding window)
+    upload_rate_limit_max_attempts: int = Field(default=20, ge=1, le=1000)
+    upload_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    transcribe_rate_limit_max_attempts: int = Field(default=10, ge=1, le=1000)
+    transcribe_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    extract_rate_limit_max_attempts: int = Field(default=10, ge=1, le=1000)
+    extract_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    search_rate_limit_max_attempts: int = Field(default=60, ge=1, le=5000)
+    search_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    job_retry_rate_limit_max_attempts: int = Field(default=10, ge=1, le=1000)
+    job_retry_rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+
     # Audio upload constraints
     audio_max_upload_bytes: int = Field(default=200 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
     audio_allowed_extensions: str = ".wav,.mp3,.m4a,.ogg,.flac,.webm"
@@ -64,6 +76,7 @@ class Settings(BaseSettings):
     # Job queue defaults
     job_default_lease_seconds: int = Field(default=120, ge=10, le=3600)
     job_default_max_attempts: int = Field(default=3, ge=1, le=10)
+    job_max_manual_retries: int = Field(default=5, ge=1, le=50)
 
     # Audio inspection, preprocessing & chunking (FFmpeg / ffprobe)
     ffmpeg_bin: str = Field(default="ffmpeg", min_length=1, max_length=255)

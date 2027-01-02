@@ -8,13 +8,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import (
     AuthContext,
+    enforce_rate_limit,
     get_auth_context,
     get_client_ip,
+    get_transcribe_rate_limiter,
     require_csrf,
     require_meeting_access,
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import get_db_session
 from app.models.meeting import AudioAsset
 from app.models.transcript import (
@@ -151,9 +154,15 @@ def trigger_transcription(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_transcribe_rate_limiter),
 ) -> JobResponse:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
+    )
+    enforce_rate_limit(
+        limiter,
+        f"transcribe:ws:{workspace.id}:u:{auth.user.id}",
+        message="Too many transcription requests. Please try again shortly.",
     )
     original_asset = db.execute(
         select(AudioAsset)

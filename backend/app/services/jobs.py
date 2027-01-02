@@ -26,6 +26,7 @@ ALLOWED_JOB_TRANSITIONS: dict[str, frozenset[str]] = {
 }
 
 TERMINAL_OR_NON_CANCELLABLE: frozenset[str] = frozenset({"completed", "cancelled", "failed"})
+MANUAL_RETRYABLE_STATUSES: frozenset[str] = frozenset({"failed", "cancelled"})
 
 
 class InvalidJobTransitionError(AppError):
@@ -146,6 +147,18 @@ def acquire_next_job(
     return job
 
 
+def worker_owns_active_lease(job: ProcessingJob | None, worker_id: str) -> bool:
+    """Return True when ``job`` is active and holds an unexpired lease for ``worker_id``."""
+    now = utcnow()
+    return (
+        job is not None
+        and job.status in {"leased", "running"}
+        and job.lease_owner == worker_id
+        and job.lease_expires_at is not None
+        and job.lease_expires_at > now
+    )
+
+
 def heartbeat_job(
     db: Session,
     *,
@@ -259,20 +272,65 @@ def request_cancel_job(db: Session, *, job: ProcessingJob) -> ProcessingJob:
     return job
 
 
-def retry_job(db: Session, *, job: ProcessingJob) -> ProcessingJob:
-    """Manually re-queue a failed or cancelled job."""
-    _transition(job, "queued")
-    job.cancel_requested_at = None
-    job.lease_owner = None
-    job.lease_expires_at = None
-    job.finished_at = None
-    job.available_at = utcnow()
-    job.error_code = None
-    job.error_detail = None
-    if job.attempt >= job.max_attempts:
-        job.max_attempts = job.attempt + 1
+def retry_job(
+    db: Session,
+    *,
+    job_id: uuid.UUID,
+    workspace_id: uuid.UUID | None = None,
+    max_manual_retries: int | None = None,
+) -> ProcessingJob:
+    """Atomically lock, validate, and manually re-queue a failed or cancelled job.
+
+    Always reloads fresh state from PostgreSQL using ``SELECT ... FOR UPDATE``
+    so concurrent retry requests or active worker leases can never race or be
+    overwritten by a stale ORM object.
+    """
+    stmt = (
+        select(ProcessingJob)
+        .where(ProcessingJob.id == job_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if workspace_id is not None:
+        stmt = stmt.where(ProcessingJob.workspace_id == workspace_id)
+
+    locked_job = db.execute(stmt).scalar_one_or_none()
+    if locked_job is None:
+        raise AppError(
+            status_code=404,
+            code="job_not_found",
+            message="Processing job not found.",
+        )
+
+    # Validate permitted manual-retry statuses against fresh locked DB state
+    # first so active leased/running/queued/completed jobs can never be
+    # overwritten (ALLOWED_JOB_TRANSITIONS allows leased/running -> queued only
+    # for automatic worker retries and stale-lease recovery).
+    if locked_job.status not in MANUAL_RETRYABLE_STATUSES:
+        raise InvalidJobTransitionError(locked_job.status, "queued")
+
+    if max_manual_retries is not None and locked_job.manual_retry_count >= max_manual_retries:
+        raise AppError(
+            status_code=409,
+            code="retry_limit_exceeded",
+            message=(
+                f"Job has reached the maximum manual retry limit ({max_manual_retries} retries)."
+            ),
+        )
+
+    _transition(locked_job, "queued")
+    locked_job.manual_retry_count += 1
+    locked_job.cancel_requested_at = None
+    locked_job.lease_owner = None
+    locked_job.lease_expires_at = None
+    locked_job.finished_at = None
+    locked_job.available_at = utcnow()
+    locked_job.error_code = None
+    locked_job.error_detail = None
+    if locked_job.attempt >= locked_job.max_attempts:
+        locked_job.max_attempts = locked_job.attempt + 1
     db.flush()
-    return job
+    return locked_job
 
 
 def recover_stale_leases(db: Session) -> list[ProcessingJob]:

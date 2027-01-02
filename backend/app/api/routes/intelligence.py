@@ -3,27 +3,32 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import (
     AuthContext,
+    enforce_rate_limit,
     get_auth_context,
     get_client_ip,
+    get_extract_rate_limiter,
     require_csrf,
     require_meeting_access,
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.core.security import utcnow
 from app.db.session import get_db_session
 from app.models.intelligence import (
     ActionItem,
     Decision,
+    EvidenceReference,
     ExtractionRun,
     MeetingSummary,
     ReviewRecord,
 )
+from app.models.meeting import Participant
 from app.models.transcript import Transcript
 from app.schemas.intelligence import (
     ActionItemResponse,
@@ -42,6 +47,13 @@ from app.schemas.job import JobResponse
 from app.services.audit import record_audit_event
 from app.services.intelligence_pipeline import default_llm_provider
 from app.services.jobs import enqueue_job
+from app.services.verifier import (
+    ResolvedEvidence,
+    VerificationStatus,
+    reverify_action_item,
+    reverify_decision,
+    reverify_summary,
+)
 
 router = APIRouter(tags=["intelligence"])
 
@@ -73,9 +85,15 @@ def trigger_extraction(
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
+    limiter: SlidingWindowRateLimiter = Depends(get_extract_rate_limiter),
 ) -> JobResponse:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
+    )
+    enforce_rate_limit(
+        limiter,
+        f"extract:ws:{workspace.id}:u:{auth.user.id}",
+        message="Too many AI extraction requests. Please try again shortly.",
     )
     transcript = db.execute(
         select(Transcript.id).where(
@@ -288,6 +306,20 @@ def _apply_review_status(current: str, action: str, verification_status: str) ->
     return "draft"
 
 
+def _to_resolved_evidence(refs: list[EvidenceReference]) -> list[ResolvedEvidence]:
+    return [
+        ResolvedEvidence(
+            segment_id=ref.segment_id,
+            turn_index=ref.turn_index,
+            quote_snapshot=ref.quote_snapshot,
+            speaker_label_snapshot=ref.speaker_label_snapshot,
+            start_ms=ref.start_ms,
+            end_ms=ref.end_ms,
+        )
+        for ref in refs
+    ]
+
+
 @router.patch(
     "/meetings/{meeting_id}/intelligence/summary/{summary_id}",
     response_model=MeetingSummaryResponse,
@@ -318,43 +350,98 @@ def update_summary(
         "key_takeaways": summary.key_takeaways,
         "unresolved_questions": summary.unresolved_questions,
         "key_outcomes": summary.key_outcomes,
+        "verification_status": summary.verification_status,
+        "verification_flags": list(summary.verification_flags),
         "review_status": summary.review_status,
     }
+    changed = False
     fields = payload.model_fields_set
     if "overview" in fields and payload.overview is not None:
-        summary.overview = payload.overview.strip()
-    if "discussion_topics" in fields and payload.discussion_topics is not None:
+        cleaned = payload.overview.strip()
+        if cleaned != summary.overview:
+            summary.overview = cleaned
+            changed = True
+    if (
+        "discussion_topics" in fields
+        and payload.discussion_topics is not None
+        and payload.discussion_topics != summary.discussion_topics
+    ):
         summary.discussion_topics = payload.discussion_topics
-    if "key_takeaways" in fields and payload.key_takeaways is not None:
+        changed = True
+    if (
+        "key_takeaways" in fields
+        and payload.key_takeaways is not None
+        and payload.key_takeaways != summary.key_takeaways
+    ):
         summary.key_takeaways = payload.key_takeaways
-    if "unresolved_questions" in fields and payload.unresolved_questions is not None:
+        changed = True
+    if (
+        "unresolved_questions" in fields
+        and payload.unresolved_questions is not None
+        and payload.unresolved_questions != summary.unresolved_questions
+    ):
         summary.unresolved_questions = payload.unresolved_questions
-    if "key_outcomes" in fields and payload.key_outcomes is not None:
+        changed = True
+    if (
+        "key_outcomes" in fields
+        and payload.key_outcomes is not None
+        and payload.key_outcomes != summary.key_outcomes
+    ):
         summary.key_outcomes = payload.key_outcomes
-    summary.human_edited = True
-    summary.edited_by = auth.user.id
+        changed = True
 
-    db.add(
-        ReviewRecord(
-            workspace_id=workspace.id,
-            meeting_id=meeting.id,
-            summary_id=summary.id,
-            action="edit",
-            actor_id=auth.user.id,
-            previous_state=prev,
-            new_state={
-                "overview": summary.overview,
-                "discussion_topics": summary.discussion_topics,
-                "key_takeaways": summary.key_takeaways,
-                "unresolved_questions": summary.unresolved_questions,
-                "key_outcomes": summary.key_outcomes,
-                "review_status": summary.review_status,
-            },
-            note=payload.note,
+    if changed:
+        run_flags = (
+            db.execute(
+                select(ExtractionRun.transcript_flags).where(
+                    ExtractionRun.id == summary.extraction_run_id,
+                    ExtractionRun.meeting_id == meeting.id,
+                    ExtractionRun.workspace_id == workspace.id,
+                )
+            ).scalar_one_or_none()
+            or []
         )
-    )
-    db.commit()
-    db.refresh(summary)
+        reverified = reverify_summary(
+            overview=summary.overview,
+            discussion_topics=summary.discussion_topics,
+            key_takeaways=summary.key_takeaways,
+            unresolved_questions=summary.unresolved_questions,
+            key_outcomes=summary.key_outcomes,
+            transcript_flags=list(run_flags),
+            previous_verification_status=summary.verification_status,  # type: ignore[arg-type]
+        )
+        summary.verification_status = reverified.verification_status
+        summary.verification_flags = reverified.flags
+        summary.verification_reasons = reverified.reasons
+        summary.review_status = "draft"
+        summary.reviewed_by = None
+        summary.reviewed_at = None
+        summary.human_edited = True
+        summary.edited_by = auth.user.id
+
+        db.add(
+            ReviewRecord(
+                workspace_id=workspace.id,
+                meeting_id=meeting.id,
+                summary_id=summary.id,
+                action="edit",
+                actor_id=auth.user.id,
+                previous_state=prev,
+                new_state={
+                    "overview": summary.overview,
+                    "discussion_topics": summary.discussion_topics,
+                    "key_takeaways": summary.key_takeaways,
+                    "unresolved_questions": summary.unresolved_questions,
+                    "key_outcomes": summary.key_outcomes,
+                    "verification_status": summary.verification_status,
+                    "verification_flags": list(summary.verification_flags),
+                    "review_status": summary.review_status,
+                },
+                note=payload.note,
+            )
+        )
+        db.commit()
+        db.refresh(summary)
     return MeetingSummaryResponse.model_validate(summary)
 
 
@@ -435,37 +522,66 @@ def update_decision(
         "statement": decision.statement,
         "context": decision.context,
         "kind": decision.kind,
+        "verification_status": decision.verification_status,
+        "verification_flags": list(decision.verification_flags),
         "review_status": decision.review_status,
     }
+    changed = False
     fields = payload.model_fields_set
     if "statement" in fields and payload.statement is not None:
-        decision.statement = payload.statement.strip()
+        cleaned = payload.statement.strip()
+        if cleaned != decision.statement:
+            decision.statement = cleaned
+            changed = True
     if "context" in fields:
-        decision.context = payload.context.strip() if payload.context else None
-    if "kind" in fields and payload.kind is not None:
+        new_ctx = payload.context.strip() if payload.context else None
+        if new_ctx != decision.context:
+            decision.context = new_ctx
+            changed = True
+    if "kind" in fields and payload.kind is not None and payload.kind != decision.kind:
         decision.kind = payload.kind
-    decision.human_edited = True
-    decision.edited_by = auth.user.id
+        changed = True
 
-    db.add(
-        ReviewRecord(
-            workspace_id=workspace.id,
-            meeting_id=meeting.id,
-            decision_id=decision.id,
-            action="edit",
-            actor_id=auth.user.id,
-            previous_state=prev,
-            new_state={
-                "statement": decision.statement,
-                "context": decision.context,
-                "kind": decision.kind,
-                "review_status": decision.review_status,
-            },
-            note=payload.note,
+    if changed:
+        prev_ver: VerificationStatus = decision.verification_status  # type: ignore[assignment]
+        reverified = reverify_decision(
+            kind=decision.kind,  # type: ignore[arg-type]
+            statement=decision.statement,
+            context=decision.context,
+            evidence=_to_resolved_evidence(list(decision.evidence_references)),
+            model_confidence=decision.model_confidence,  # type: ignore[arg-type]
+            previous_verification_status=prev_ver,
         )
-    )
-    db.commit()
-    db.refresh(decision)
+        decision.verification_status = reverified.verification_status
+        decision.verification_flags = reverified.flags
+        decision.verification_reasons = reverified.reasons
+        decision.review_status = "draft"
+        decision.reviewed_by = None
+        decision.reviewed_at = None
+        decision.human_edited = True
+        decision.edited_by = auth.user.id
+
+        db.add(
+            ReviewRecord(
+                workspace_id=workspace.id,
+                meeting_id=meeting.id,
+                decision_id=decision.id,
+                action="edit",
+                actor_id=auth.user.id,
+                previous_state=prev,
+                new_state={
+                    "statement": decision.statement,
+                    "context": decision.context,
+                    "kind": decision.kind,
+                    "verification_status": decision.verification_status,
+                    "verification_flags": list(decision.verification_flags),
+                    "review_status": decision.review_status,
+                },
+                note=payload.note,
+            )
+        )
+        db.commit()
+        db.refresh(decision)
     return DecisionResponse.model_validate(decision)
 
 
@@ -551,41 +667,90 @@ def update_action_item(
         "owner_raw": action_item.owner_raw,
         "deadline_raw": action_item.deadline_raw,
         "assignment_status": action_item.assignment_status,
+        "verification_status": action_item.verification_status,
+        "verification_flags": list(action_item.verification_flags),
         "review_status": action_item.review_status,
     }
+    changed = False
     fields = payload.model_fields_set
     if "task" in fields and payload.task is not None:
-        action_item.task = payload.task.strip()
+        cleaned_task = payload.task.strip()
+        if cleaned_task != action_item.task:
+            action_item.task = cleaned_task
+            changed = True
     if "owner_raw" in fields:
-        action_item.owner_raw = payload.owner_raw.strip() if payload.owner_raw else None
+        new_owner = payload.owner_raw.strip() if payload.owner_raw else None
+        if new_owner != action_item.owner_raw:
+            action_item.owner_raw = new_owner
+            if new_owner is None:
+                action_item.owner_participant_id = None
+            else:
+                matched_pid = db.execute(
+                    select(Participant.id)
+                    .where(
+                        Participant.meeting_id == meeting.id,
+                        func.lower(func.btrim(Participant.display_name)) == new_owner.lower(),
+                    )
+                    .limit(1)
+                ).scalar_one_or_none()
+                action_item.owner_participant_id = matched_pid
+            changed = True
     if "deadline_raw" in fields:
-        action_item.deadline_raw = payload.deadline_raw.strip() if payload.deadline_raw else None
-    if "assignment_status" in fields and payload.assignment_status is not None:
+        new_deadline = payload.deadline_raw.strip() if payload.deadline_raw else None
+        if new_deadline != action_item.deadline_raw:
+            action_item.deadline_raw = new_deadline
+            changed = True
+    if (
+        "assignment_status" in fields
+        and payload.assignment_status is not None
+        and payload.assignment_status != action_item.assignment_status
+    ):
         action_item.assignment_status = payload.assignment_status
-    action_item.executable = False  # Server-locked non-executable safety invariant.
-    action_item.human_edited = True
-    action_item.edited_by = auth.user.id
+        changed = True
 
-    db.add(
-        ReviewRecord(
-            workspace_id=workspace.id,
-            meeting_id=meeting.id,
-            action_item_id=action_item.id,
-            action="edit",
-            actor_id=auth.user.id,
-            previous_state=prev,
-            new_state={
-                "task": action_item.task,
-                "owner_raw": action_item.owner_raw,
-                "deadline_raw": action_item.deadline_raw,
-                "assignment_status": action_item.assignment_status,
-                "review_status": action_item.review_status,
-            },
-            note=payload.note,
+    action_item.executable = False  # Server-locked non-executable safety invariant.
+    if changed:
+        prev_ver: VerificationStatus = action_item.verification_status  # type: ignore[assignment]
+        reverified = reverify_action_item(
+            task=action_item.task,
+            owner_raw=action_item.owner_raw,
+            deadline_raw=action_item.deadline_raw,
+            assignment_status=action_item.assignment_status,  # type: ignore[arg-type]
+            evidence=_to_resolved_evidence(list(action_item.evidence_references)),
+            model_confidence=action_item.model_confidence,  # type: ignore[arg-type]
+            previous_verification_status=prev_ver,
         )
-    )
-    db.commit()
-    db.refresh(action_item)
+        action_item.verification_status = reverified.verification_status
+        action_item.verification_flags = reverified.flags
+        action_item.verification_reasons = reverified.reasons
+        action_item.review_status = "draft"
+        action_item.reviewed_by = None
+        action_item.reviewed_at = None
+        action_item.human_edited = True
+        action_item.edited_by = auth.user.id
+
+        db.add(
+            ReviewRecord(
+                workspace_id=workspace.id,
+                meeting_id=meeting.id,
+                action_item_id=action_item.id,
+                action="edit",
+                actor_id=auth.user.id,
+                previous_state=prev,
+                new_state={
+                    "task": action_item.task,
+                    "owner_raw": action_item.owner_raw,
+                    "deadline_raw": action_item.deadline_raw,
+                    "assignment_status": action_item.assignment_status,
+                    "verification_status": action_item.verification_status,
+                    "verification_flags": list(action_item.verification_flags),
+                    "review_status": action_item.review_status,
+                },
+                note=payload.note,
+            )
+        )
+        db.commit()
+        db.refresh(action_item)
     return ActionItemResponse.model_validate(action_item)
 
 

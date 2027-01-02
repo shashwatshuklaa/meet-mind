@@ -22,7 +22,13 @@ from app.models.transcript import SpeakerAssignment, Transcript, TranscriptSegme
 from app.providers.llm import LLMProvider, OllamaProvider
 from app.services.audit import record_audit_event
 from app.services.extraction import run_two_pass_extraction
-from app.services.jobs import complete_job, fail_job, heartbeat_job, start_job
+from app.services.jobs import (
+    complete_job,
+    fail_job,
+    heartbeat_job,
+    start_job,
+    worker_owns_active_lease,
+)
 from app.services.verifier import TranscriptTurnInput
 
 logger = logging.getLogger(__name__)
@@ -50,7 +56,16 @@ def execute_extract_stage(
 
     # Phase A: short DB tx to gather transcript turns & create ExtractionRun record.
     with session_factory() as db:
-        job = db.execute(select(ProcessingJob).where(ProcessingJob.id == job_id)).scalar_one()
+        job = db.execute(
+            select(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not worker_owns_active_lease(job, worker_id):
+            db.rollback()
+            return "lease_lost", {"error_code": "lease_lost"}
+        assert job is not None
         meeting = db.execute(select(Meeting).where(Meeting.id == job.meeting_id)).scalar_one()
         transcript = db.execute(
             select(Transcript)
@@ -144,14 +159,25 @@ def execute_extract_stage(
 
     # Phase C: short DB transaction to persist immutable run, summary, decisions, actions & FKs.
     with session_factory() as db:
-        job = db.execute(select(ProcessingJob).where(ProcessingJob.id == job_id)).scalar_one()
+        job = db.execute(
+            select(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if not worker_owns_active_lease(job, worker_id):
+            db.rollback()
+            return "lease_lost", {"error_code": "lease_lost"}
+        assert job is not None
         run = db.execute(select(ExtractionRun).where(ExtractionRun.id == run_id)).scalar_one()
-        heartbeat_job(
+        if not heartbeat_job(
             db,
             job=job,
             worker_id=worker_id,
             lease_seconds=settings.job_default_lease_seconds,
-        )
+        ):
+            db.rollback()
+            return "lease_lost", {"error_code": "lease_lost"}
 
         run.chunk_count = result.chunk_count
         run.completed_chunks = result.completed_chunks

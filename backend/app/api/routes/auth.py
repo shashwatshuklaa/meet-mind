@@ -6,13 +6,15 @@ from sqlalchemy.orm import Session
 from app.api.deps import (
     AuthContext,
     check_origin_header,
+    enforce_rate_limit,
     get_auth_context,
-    get_auth_rate_limiter,
     get_client_ip,
+    get_login_email_rate_limiter,
+    get_login_ip_rate_limiter,
+    get_register_rate_limiter,
     require_csrf,
 )
 from app.core.config import Settings, get_settings
-from app.core.errors import AppError
 from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import get_db_session
 from app.schemas.auth import (
@@ -62,14 +64,11 @@ def _clear_auth_cookies(response: Response, settings: Settings) -> None:
 
 
 def _enforce_rate_limit(limiter: SlidingWindowRateLimiter, key: str) -> None:
-    allowed, retry_after = limiter.check_and_record(key)
-    if not allowed:
-        raise AppError(
-            status_code=429,
-            code="rate_limit_exceeded",
-            message="Too many authentication attempts. Please try again shortly.",
-            headers={"Retry-After": str(retry_after)},
-        )
+    enforce_rate_limit(
+        limiter,
+        key,
+        message="Too many authentication attempts. Please try again shortly.",
+    )
 
 
 @router.post(
@@ -84,7 +83,7 @@ def register(
     response: Response,
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
-    limiter: SlidingWindowRateLimiter = Depends(get_auth_rate_limiter),
+    limiter: SlidingWindowRateLimiter = Depends(get_register_rate_limiter),
 ) -> AuthSessionResponse:
     client_ip = get_client_ip(request)
     _enforce_rate_limit(limiter, f"register:{client_ip}")
@@ -119,11 +118,12 @@ def login(
     response: Response,
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
-    limiter: SlidingWindowRateLimiter = Depends(get_auth_rate_limiter),
+    ip_limiter: SlidingWindowRateLimiter = Depends(get_login_ip_rate_limiter),
+    email_limiter: SlidingWindowRateLimiter = Depends(get_login_email_rate_limiter),
 ) -> AuthSessionResponse:
     client_ip = get_client_ip(request)
-    _enforce_rate_limit(limiter, f"login_ip:{client_ip}")
-    _enforce_rate_limit(limiter, f"login_email:{payload.email}")
+    _enforce_rate_limit(ip_limiter, f"login_ip:{client_ip}")
+    _enforce_rate_limit(email_limiter, f"login_email:{payload.email}")
 
     user, issued = authenticate_user(
         db,

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import reset_auth_rate_limiters
@@ -38,35 +38,17 @@ from app.providers.embedding import (
 from app.services.pipeline import run_next_job
 from app.services.search import execute_workspace_search
 from app.services.search_indexing import enqueue_transcript_embed_job
+from tests.pg_safety import resolve_pg_test_url
 
 
 def _pg_url() -> str | None:
-    url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
-    if not url or not url.startswith("postgresql+psycopg://"):
-        return None
-    engine = create_engine(url, connect_args={"connect_timeout": 2})
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-            has_tables = bool(
-                conn.execute(
-                    text(
-                        "SELECT count(*) = 3 FROM information_schema.tables "
-                        "WHERE table_schema = 'public' AND table_name IN ("
-                        "'transcript_search_chunks', "
-                        "'search_chunk_segments', "
-                        "'transcript_index_states'"
-                        ")"
-                    )
-                ).scalar()
-            )
-            if not has_tables:
-                return None
-    except OperationalError:
-        return None
-    finally:
-        engine.dispose()
-    return url
+    return resolve_pg_test_url(
+        required_tables=(
+            "transcript_search_chunks",
+            "search_chunk_segments",
+            "transcript_index_states",
+        )
+    )
 
 
 PG_URL = _pg_url()

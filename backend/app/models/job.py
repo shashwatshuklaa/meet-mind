@@ -57,6 +57,7 @@ class ProcessingJob(Base):
         ),
         CheckConstraint("attempt >= 0", name="ck_processing_jobs_attempt_nonneg"),
         CheckConstraint("max_attempts >= 1", name="ck_processing_jobs_max_attempts_positive"),
+        CheckConstraint("manual_retry_count >= 0", name="ck_processing_jobs_manual_retry_nonneg"),
         Index("ix_processing_jobs_meeting_created", "meeting_id", "created_at"),
         Index(
             "ix_processing_jobs_runnable",
@@ -84,6 +85,9 @@ class ProcessingJob(Base):
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    manual_retry_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
     available_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

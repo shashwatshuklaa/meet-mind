@@ -103,13 +103,12 @@ def _detect_magic_format(header: bytes) -> str | None:
     return None
 
 
-def validate_audio_extension_and_magic(
+def validate_audio_extension(
     *,
     filename: str,
-    header: bytes,
     allowed_extensions: frozenset[str],
-) -> tuple[str, str]:
-    """Validate extension allowlist and matching audio magic signature."""
+) -> str:
+    """Validate upload filename extension against allowlist before reading stream."""
     ext = Path(filename).suffix.lower()
     if ext not in allowed_extensions or ext not in _EXTENSION_TO_MIME:
         allowed_sorted = ", ".join(sorted(allowed_extensions))
@@ -118,6 +117,17 @@ def validate_audio_extension_and_magic(
             code="unsupported_audio_type",
             message=f"Unsupported audio file extension. Allowed: {allowed_sorted}.",
         )
+    return ext
+
+
+def validate_audio_extension_and_magic(
+    *,
+    filename: str,
+    header: bytes,
+    allowed_extensions: frozenset[str],
+) -> tuple[str, str]:
+    """Validate extension allowlist and matching audio magic signature."""
+    ext = validate_audio_extension(filename=filename, allowed_extensions=allowed_extensions)
 
     detected = _detect_magic_format(header)
     if detected is None or detected != ext:
@@ -209,23 +219,61 @@ class LocalAudioStorage:
         max_bytes: int,
         allowed_extensions: frozenset[str],
     ) -> StoredAudioFile:
-        """Validate and persist an audio upload stream using a safe UUID key."""
+        """Validate and persist an audio upload stream using a safe UUID key.
+
+        Validates filename extension and initial magic bytes in memory *before*
+        creating workspace directories or writing any temporary file to disk.
+        """
         display_name = sanitize_display_filename(original_filename)
+        # Reject disallowed extensions before reading stream or touching disk.
+        validate_audio_extension(filename=display_name, allowed_extensions=allowed_extensions)
+
         storage_key = f"{workspace_id}/{asset_id}"
         target_path = self.resolve_safe_path(storage_key)
         temp_path = self.resolve_safe_path(f"{workspace_id}/{asset_id}.uploading")
+
+        initial_buffer = bytearray()
+        reached_eof = False
+        while len(initial_buffer) < 64:
+            read_size = min(_CHUNK_SIZE, 64 - len(initial_buffer))
+            chunk = stream.read(read_size)
+            if not chunk:
+                reached_eof = True
+                break
+            initial_buffer.extend(chunk)
+            if len(initial_buffer) > max_bytes:
+                raise AppError(
+                    status_code=413,
+                    code="audio_too_large",
+                    message=f"Audio upload exceeds maximum allowed size ({max_bytes} bytes).",
+                )
+
+        if not initial_buffer:
+            raise AppError(
+                status_code=400,
+                code="empty_audio_upload",
+                message="Uploaded audio file is empty.",
+            )
+
+        _ext, mime_type = validate_audio_extension_and_magic(
+            filename=display_name,
+            header=bytes(initial_buffer[:64]),
+            allowed_extensions=allowed_extensions,
+        )
 
         self._ensure_dir(self._root)
         self._ensure_dir(target_path.parent)
 
         hasher = hashlib.sha256()
-        total_bytes = 0
-        header_buffer = bytearray()
+        total_bytes = len(initial_buffer)
 
         try:
             fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as out:
-                while True:
+                hasher.update(initial_buffer)
+                out.write(initial_buffer)
+
+                while not reached_eof:
                     chunk = stream.read(_CHUNK_SIZE)
                     if not chunk:
                         break
@@ -238,30 +286,13 @@ class LocalAudioStorage:
                                 f"Audio upload exceeds maximum allowed size ({max_bytes} bytes)."
                             ),
                         )
-                    if len(header_buffer) < 64:
-                        needed = 64 - len(header_buffer)
-                        header_buffer.extend(chunk[:needed])
                     hasher.update(chunk)
                     out.write(chunk)
-
-            if total_bytes == 0:
-                raise AppError(
-                    status_code=400,
-                    code="empty_audio_upload",
-                    message="Uploaded audio file is empty.",
-                )
-
-            _ext, mime_type = validate_audio_extension_and_magic(
-                filename=display_name,
-                header=bytes(header_buffer),
-                allowed_extensions=allowed_extensions,
-            )
 
             os.replace(temp_path, target_path)
             os.chmod(target_path, 0o600)
         except Exception:
-            if temp_path.exists():
-                temp_path.unlink(missing_ok=True)
+            temp_path.unlink(missing_ok=True)
             raise
 
         return StoredAudioFile(

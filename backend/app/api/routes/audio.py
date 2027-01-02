@@ -11,16 +11,20 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import (
     AuthContext,
+    enforce_rate_limit,
     get_audio_storage,
     get_auth_context,
     get_client_ip,
+    get_upload_rate_limiter,
     require_csrf,
     require_meeting_access,
 )
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.session import get_db_session
-from app.models.meeting import AudioAsset
+from app.models.meeting import AudioAsset, Meeting
+from app.models.workspace import Workspace
 from app.schemas.audio import AudioAssetResponse
 from app.services.audio_processing import AudioProcessingError, inspect_audio_file
 from app.services.audit import record_audit_event
@@ -70,30 +74,42 @@ def upload_audio(
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
     storage: LocalAudioStorage = Depends(get_audio_storage),
+    limiter: SlidingWindowRateLimiter = Depends(get_upload_rate_limiter),
 ) -> AudioAssetResponse:
     meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
     )
+    enforce_rate_limit(
+        limiter,
+        f"upload:ws:{workspace.id}:u:{auth.user.id}",
+        message="Too many audio uploads. Please try again shortly.",
+    )
+
+    workspace_id = workspace.id
+    meeting_id_val = meeting.id
+    quota_bytes = workspace.storage_quota_bytes
 
     used_bytes = int(
         db.execute(
             select(func.coalesce(func.sum(AudioAsset.size_bytes), 0)).where(
-                AudioAsset.workspace_id == workspace.id
+                AudioAsset.workspace_id == workspace_id
             )
         ).scalar_one()
     )
-    remaining_quota = workspace.storage_quota_bytes - used_bytes
+    remaining_quota = quota_bytes - used_bytes
     if remaining_quota <= 0:
         raise AppError(
             status_code=413,
             code="workspace_quota_exceeded",
             message="Workspace audio storage quota has been reached.",
         )
+    # Close read transaction so slow uploads and ffprobe never hold DB connections/locks.
+    db.rollback()
 
     effective_max = min(settings.audio_max_upload_bytes, remaining_quota)
     asset_id = uuid.uuid4()
     stored = storage.save_stream(
-        workspace_id=workspace.id,
+        workspace_id=workspace_id,
         asset_id=asset_id,
         stream=file.file,
         original_filename=file.filename,
@@ -111,36 +127,88 @@ def upload_audio(
     except AudioProcessingError as exc:
         try:
             storage.delete(stored.storage_key)
-        except Exception:
-            logger.warning("Failed to remove rejected audio upload after probe error.")
+        except Exception as cleanup_exc:
+            logger.warning(
+                "Failed to remove rejected audio upload after probe error (%s).",
+                type(cleanup_exc).__name__,
+            )
         raise exc.to_app_error() from exc
+    except Exception as exc:
+        try:
+            storage.delete(stored.storage_key)
+        except Exception as cleanup_exc:
+            logger.warning(
+                "Failed to remove audio upload after unexpected probe error (%s).",
+                type(cleanup_exc).__name__,
+            )
+        logger.warning(
+            "Unexpected error inspecting uploaded audio (%s).",
+            type(exc).__name__,
+        )
+        raise AppError(
+            status_code=500,
+            code="audio_probe_error",
+            message="Unable to inspect the uploaded audio file.",
+        ) from exc
 
-    asset = AudioAsset(
-        id=asset_id,
-        workspace_id=workspace.id,
-        meeting_id=meeting.id,
-        kind="original",
-        storage_key=stored.storage_key,
-        original_filename=stored.original_filename,
-        sha256=stored.sha256,
-        mime_type=stored.mime_type,
-        size_bytes=stored.size_bytes,
-        sample_rate=inspection.sample_rate,
-        channels=inspection.channels,
-        duration_seconds=inspection.duration_seconds,
-        metadata_json=inspection.to_metadata(),
-        uploaded_by=auth.user.id,
-    )
+    committed = False
     try:
+        # Serialize quota accounting across concurrent uploads using a workspace row lock.
+        locked_ws = db.execute(
+            select(Workspace).where(Workspace.id == workspace_id).with_for_update()
+        ).scalar_one_or_none()
+        locked_meeting = db.execute(
+            select(Meeting).where(
+                Meeting.id == meeting_id_val,
+                Meeting.workspace_id == workspace_id,
+                Meeting.deleted_at.is_(None),
+            )
+        ).scalar_one_or_none()
+        if locked_ws is None or locked_meeting is None:
+            raise AppError(
+                status_code=404,
+                code="meeting_not_found",
+                message="Meeting not found.",
+            )
+
+        current_used = int(
+            db.execute(
+                select(func.coalesce(func.sum(AudioAsset.size_bytes), 0)).where(
+                    AudioAsset.workspace_id == workspace_id
+                )
+            ).scalar_one()
+        )
+        if current_used + stored.size_bytes > locked_ws.storage_quota_bytes:
+            raise AppError(
+                status_code=413,
+                code="workspace_quota_exceeded",
+                message="Workspace audio storage quota has been reached.",
+            )
+
+        asset = AudioAsset(
+            id=asset_id,
+            workspace_id=workspace_id,
+            meeting_id=meeting_id_val,
+            kind="original",
+            storage_key=stored.storage_key,
+            original_filename=stored.original_filename,
+            sha256=stored.sha256,
+            mime_type=stored.mime_type,
+            size_bytes=stored.size_bytes,
+            sample_rate=inspection.sample_rate,
+            channels=inspection.channels,
+            duration_seconds=inspection.duration_seconds,
+            metadata_json=inspection.to_metadata(),
+            uploaded_by=auth.user.id,
+        )
         db.add(asset)
         db.flush()
-        if meeting.status == "draft":
-            meeting.status = "uploaded"
-        # Enqueue durable normalize job record only (pipeline execution is deferred to Phase 2).
+        if locked_meeting.status == "draft":
+            locked_meeting.status = "uploaded"
         enqueue_job(
             db,
-            workspace_id=workspace.id,
-            meeting_id=meeting.id,
+            workspace_id=workspace_id,
+            meeting_id=meeting_id_val,
             audio_asset_id=asset.id,
             stage="normalize",
             idempotency_key=f"normalize:{asset.id}",
@@ -151,23 +219,39 @@ def upload_audio(
             db,
             event_type="audio.uploaded",
             resource_type="audio_asset",
-            workspace_id=workspace.id,
+            workspace_id=workspace_id,
             actor_id=auth.user.id,
             resource_id=asset.id,
             ip_address=get_client_ip(request),
             metadata={"size_bytes": stored.size_bytes, "mime_type": stored.mime_type},
         )
+        # Snapshot validated response before commit expires ORM attributes so a
+        # post-commit refresh failure can return cleanly without touching disk.
+        fallback_response = AudioAssetResponse.model_validate(asset)
         db.commit()
-        db.refresh(asset)
+        committed = True
     except Exception:
-        db.rollback()
-        try:
-            storage.delete(stored.storage_key)
-        except Exception:
-            logger.warning("Failed to clean up uploaded file after database error.")
+        if not committed:
+            db.rollback()
+            try:
+                storage.delete(stored.storage_key)
+            except Exception as cleanup_exc:
+                logger.warning(
+                    "Failed to clean up uploaded file after database error (%s).",
+                    type(cleanup_exc).__name__,
+                )
         raise
 
-    return AudioAssetResponse.model_validate(asset)
+    # Post-commit response handling: NEVER delete the file referenced by a committed row.
+    try:
+        db.refresh(asset)
+        return AudioAssetResponse.model_validate(asset)
+    except Exception as exc:
+        logger.warning(
+            "Audio upload committed but refreshing response failed (%s).",
+            type(exc).__name__,
+        )
+        return fallback_response
 
 
 @router.get("/meetings/{meeting_id}/audio/{asset_id}")
@@ -292,4 +376,4 @@ def delete_audio_asset(
     try:
         storage.delete(storage_key)
     except Exception as exc:
-        logger.warning("Failed to remove stored audio asset (%s).", exc)
+        logger.warning("Failed to remove stored audio asset (%s).", type(exc).__name__)
