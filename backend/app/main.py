@@ -25,6 +25,11 @@ from app.core.config import get_settings
 from app.core.errors import AppError, error_envelope
 from app.core.logging import configure_logging
 from app.db.session import dispose_engine
+from app.services.audit import (
+    reset_audit_request_id,
+    sanitize_request_id,
+    set_audit_request_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +59,13 @@ def create_app() -> FastAPI:
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        request_id = sanitize_request_id(request.headers.get("x-request-id")) or uuid.uuid4().hex
         request.state.request_id = request_id
-        response = await call_next(request)
+        token = set_audit_request_id(request_id)
+        try:
+            response = await call_next(request)
+        finally:
+            reset_audit_request_id(token)
         response.headers.setdefault("X-Request-ID", request_id)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -119,7 +128,13 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", settings.csrf_header_name, "Range"],
-        expose_headers=["Accept-Ranges", "Content-Range", "Content-Length", "X-Request-ID"],
+        expose_headers=[
+            "Accept-Ranges",
+            "Content-Range",
+            "Content-Length",
+            "X-Request-ID",
+            "X-Total-Count",
+        ],
     )
 
     api_prefix = "/api/v1"

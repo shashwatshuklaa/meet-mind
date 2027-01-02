@@ -142,6 +142,7 @@ def list_speakers(
 def create_speaker(
     meeting_id: uuid.UUID,
     payload: SpeakerCreateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> SpeakerResponse:
@@ -161,6 +162,20 @@ def create_speaker(
     )
     db.add(speaker)
     try:
+        db.flush()
+        record_audit_event(
+            db,
+            event_type="speaker.created",
+            resource_type="speaker",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=speaker.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "meeting_id": str(meeting.id),
+                "has_participant": speaker.participant_id is not None,
+            },
+        )
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -181,6 +196,7 @@ def update_speaker(
     meeting_id: uuid.UUID,
     speaker_id: uuid.UUID,
     payload: SpeakerUpdateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> SpeakerResponse:
@@ -193,26 +209,43 @@ def update_speaker(
     assert speaker is not None
 
     fields_set = payload.model_fields_set
-    if "participant_id" in fields_set:
+    changed_fields: list[str] = []
+    if "participant_id" in fields_set and payload.participant_id != speaker.participant_id:
         _validate_participant_in_meeting(
             db, meeting_id=meeting.id, participant_id=payload.participant_id
         )
         speaker.participant_id = payload.participant_id
+        changed_fields.append("participant_id")
     if "label" in fields_set and payload.label is not None:
-        speaker.label = payload.label.strip()
-    if "color_token" in fields_set:
+        new_label = payload.label.strip()
+        if new_label != speaker.label:
+            speaker.label = new_label
+            changed_fields.append("label")
+    if "color_token" in fields_set and payload.color_token != speaker.color_token:
         speaker.color_token = payload.color_token
+        changed_fields.append("color_token")
 
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise AppError(
-            status_code=409,
-            code="speaker_label_exists",
-            message="A speaker with that label already exists in this meeting.",
-        ) from exc
-    db.refresh(speaker)
+    if changed_fields:
+        try:
+            record_audit_event(
+                db,
+                event_type="speaker.updated",
+                resource_type="speaker",
+                workspace_id=workspace.id,
+                actor_id=auth.user.id,
+                resource_id=speaker.id,
+                ip_address=get_client_ip(request),
+                metadata={"meeting_id": str(meeting.id), "changed_fields": changed_fields},
+            )
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise AppError(
+                status_code=409,
+                code="speaker_label_exists",
+                message="A speaker with that label already exists in this meeting.",
+            ) from exc
+        db.refresh(speaker)
     return SpeakerResponse.model_validate(speaker)
 
 
@@ -223,6 +256,7 @@ def update_speaker(
 def delete_speaker(
     meeting_id: uuid.UUID,
     speaker_id: uuid.UUID,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
@@ -244,6 +278,7 @@ def delete_speaker(
         .scalars()
         .all()
     )
+    speaker_id_val = speaker.id
     db.delete(speaker)
     db.flush()
     if affected_segment_ids:
@@ -257,6 +292,19 @@ def delete_speaker(
             max_attempts=settings.job_default_max_attempts,
             actor_id=auth.user.id,
         )
+    record_audit_event(
+        db,
+        event_type="speaker.deleted",
+        resource_type="speaker",
+        workspace_id=workspace.id,
+        actor_id=auth.user.id,
+        resource_id=speaker_id_val,
+        ip_address=get_client_ip(request),
+        metadata={
+            "meeting_id": str(meeting.id),
+            "affected_segment_count": len(affected_segment_ids),
+        },
+    )
     db.commit()
 
 
@@ -331,16 +379,21 @@ def assign_segment_speaker(
             actor_id=auth.user.id,
         )
 
-    record_audit_event(
-        db,
-        event_type="speaker.assigned",
-        resource_type="transcript_segment",
-        workspace_id=workspace.id,
-        actor_id=auth.user.id,
-        resource_id=segment.id,
-        ip_address=get_client_ip(request),
-        metadata={"speaker_id": str(speaker.id) if speaker is not None else None},
-    )
+    if speaker_changed:
+        record_audit_event(
+            db,
+            event_type="speaker.assigned",
+            resource_type="transcript_segment",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=segment.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "meeting_id": str(meeting.id),
+                "previous_speaker_id": str(previous_speaker_id) if previous_speaker_id else None,
+                "speaker_id": str(new_speaker_id) if new_speaker_id is not None else None,
+            },
+        )
     db.commit()
     db.refresh(assignment)
     return SegmentSpeakerResponse(
@@ -360,6 +413,7 @@ def assign_segment_speaker(
 def bulk_assign_speaker(
     meeting_id: uuid.UUID,
     payload: BulkSpeakerAssignRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
@@ -427,6 +481,20 @@ def bulk_assign_speaker(
             embedding_version=settings.embedding_version,
             max_attempts=settings.job_default_max_attempts,
             actor_id=auth.user.id,
+        )
+        record_audit_event(
+            db,
+            event_type="speaker.bulk_assigned",
+            resource_type="meeting",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=meeting.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "speaker_id": str(new_speaker_id) if new_speaker_id is not None else None,
+                "updated_count": len(segments),
+                "changed_count": len(changed_segment_ids),
+            },
         )
     db.commit()
     return {"updated_count": len(segments)}

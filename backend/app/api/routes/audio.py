@@ -369,6 +369,11 @@ def delete_audio_asset(
         actor_id=auth.user.id,
         resource_id=asset.id,
         ip_address=get_client_ip(request),
+        metadata={
+            "meeting_id": str(meeting.id),
+            "kind": asset.kind,
+            "size_bytes": asset.size_bytes,
+        },
     )
     db.delete(asset)
     db.commit()

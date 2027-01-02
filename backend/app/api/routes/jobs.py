@@ -27,7 +27,7 @@ from app.models.job import ProcessingJob
 from app.models.meeting import AudioAsset
 from app.models.workspace import ROLE_RANK, Membership
 from app.schemas.job import JobCreateRequest, JobResponse
-from app.services.audit import record_audit_event
+from app.services.audit import record_audit_event, record_security_audit_event
 from app.services.jobs import enqueue_job, request_cancel_job, retry_job
 
 router = APIRouter(tags=["jobs"])
@@ -54,6 +54,22 @@ def _get_job_for_user(
 
     job, membership = row
     if ROLE_RANK[membership.role] < ROLE_RANK[min_role]:
+        record_security_audit_event(
+            db,
+            event_type="security.access_denied",
+            resource_type="processing_job",
+            rate_limit_key=f"authz:{user_id}:{job.workspace_id}",
+            workspace_id=job.workspace_id,
+            actor_id=user_id,
+            actor_type="user",
+            outcome="denied",
+            resource_id=job.id,
+            metadata={
+                "reason": "insufficient_permissions",
+                "required_role": min_role,
+                "actual_role": membership.role,
+            },
+        )
         raise AppError(
             status_code=403,
             code="insufficient_permissions",
@@ -176,7 +192,7 @@ def create_meeting_job(
             actor_id=auth.user.id,
             resource_id=job.id,
             ip_address=get_client_ip(request),
-            metadata={"stage": job.stage},
+            metadata={"stage": job.stage, "meeting_id": str(meeting.id)},
         )
     else:
         response.status_code = status.HTTP_200_OK
@@ -224,7 +240,12 @@ def retry_meeting_job(
         actor_id=auth.user.id,
         resource_id=retried.id,
         ip_address=get_client_ip(request),
-        metadata={"manual_retry_count": retried.manual_retry_count},
+        metadata={
+            "stage": retried.stage,
+            "manual_retry_count": retried.manual_retry_count,
+            "max_attempts": retried.max_attempts,
+            "meeting_id": str(retried.meeting_id),
+        },
     )
     db.commit()
     db.refresh(retried)
@@ -240,6 +261,7 @@ def cancel_meeting_job(
 ) -> JobResponse:
     job = _get_job_for_user(db, job_id=job_id, user_id=auth.user.id, min_role="editor")
     request_cancel_job(db, job=job)
+    cancel_mode = "immediate" if job.status == "cancelled" else "requested"
     record_audit_event(
         db,
         event_type="job.cancelled",
@@ -248,6 +270,12 @@ def cancel_meeting_job(
         actor_id=auth.user.id,
         resource_id=job.id,
         ip_address=get_client_ip(request),
+        metadata={
+            "stage": job.stage,
+            "cancel_mode": cancel_mode,
+            "resulting_status": job.status,
+            "meeting_id": str(job.meeting_id),
+        },
     )
     db.commit()
     db.refresh(job)

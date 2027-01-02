@@ -108,18 +108,22 @@ def update_workspace(
     workspace, membership = require_workspace_access(
         db, workspace_id=workspace_id, user_id=auth.user.id, min_role="owner"
     )
-    workspace.name = payload.name.strip()
-    record_audit_event(
-        db,
-        event_type="workspace.updated",
-        resource_type="workspace",
-        workspace_id=workspace.id,
-        actor_id=auth.user.id,
-        resource_id=workspace.id,
-        ip_address=get_client_ip(request),
-    )
-    db.commit()
-    db.refresh(workspace)
+    new_name = payload.name.strip()
+    changed = workspace.name != new_name
+    workspace.name = new_name
+    if changed:
+        record_audit_event(
+            db,
+            event_type="workspace.updated",
+            resource_type="workspace",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=workspace.id,
+            ip_address=get_client_ip(request),
+            metadata={"changed_fields": ["name"]},
+        )
+        db.commit()
+        db.refresh(workspace)
     return _to_workspace_response(workspace, membership)
 
 
@@ -317,6 +321,7 @@ def remove_member(
             message="A workspace must retain at least one owner.",
         )
 
+    removed_role = membership.role
     db.delete(membership)
     record_audit_event(
         db,
@@ -326,5 +331,6 @@ def remove_member(
         actor_id=auth.user.id,
         resource_id=member_user_id,
         ip_address=get_client_ip(request),
+        metadata={"removed_role": removed_role},
     )
     db.commit()

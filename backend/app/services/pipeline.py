@@ -423,8 +423,12 @@ def _execute_normalize_stage(
                         event_type="audio.normalized",
                         resource_type="audio_asset",
                         workspace_id=workspace_id,
+                        actor_type="system",
+                        outcome="succeeded",
                         resource_id=source_asset_id,
                         metadata={
+                            "job_id": str(job_id),
+                            "meeting_id": str(meeting_id),
                             "derived_count": len(saved_derived),
                             "stereo_mode": checkpoint["stereo_mode"],
                             "dynaudnorm_applied": result.dynaudnorm_applied,
@@ -638,6 +642,21 @@ def _execute_transcribe_stage(
                         job.lease_owner = None
                         job.lease_expires_at = None
                         job.finished_at = utcnow()
+                        record_audit_event(
+                            db,
+                            event_type="job.cancelled",
+                            resource_type="processing_job",
+                            workspace_id=workspace_id,
+                            actor_type="system",
+                            outcome="succeeded",
+                            resource_id=job_id,
+                            metadata={
+                                "stage": "transcribe",
+                                "cancel_mode": "worker_finalized",
+                                "completed_chunks": total_chunks_processed,
+                                "meeting_id": str(meeting_id),
+                            },
+                        )
                         db.commit()
                         return JobRunResult(
                             job_id=job_id,
@@ -876,8 +895,12 @@ def _execute_transcribe_stage(
             event_type="transcript.completed",
             resource_type="transcript",
             workspace_id=workspace_id,
+            actor_type="system",
+            outcome="succeeded",
             resource_id=transcript.id,
             metadata={
+                "job_id": str(job_id),
+                "meeting_id": str(meeting_id),
                 "segment_count": len(final_segments),
                 "total_chunks": total_chunks_processed,
                 "stereo_mode": metadata_json["stereo_mode"],

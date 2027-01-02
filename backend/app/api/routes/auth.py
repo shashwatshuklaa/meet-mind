@@ -167,12 +167,17 @@ def get_me(
 
 @router.get("/csrf", response_model=CsrfResponse)
 def refresh_csrf(
+    request: Request,
     response: Response,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
 ) -> CsrfResponse:
-    raw_csrf = rotate_csrf_token(db, user_session=auth.session)
+    raw_csrf = rotate_csrf_token(
+        db,
+        user_session=auth.session,
+        ip_address=get_client_ip(request),
+    )
     response.set_cookie(
         key=settings.csrf_cookie_name,
         value=raw_csrf,

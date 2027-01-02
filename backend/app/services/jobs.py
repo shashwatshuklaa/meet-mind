@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.security import utcnow
 from app.models.job import JobStage, ProcessingJob
+from app.services.audit import record_audit_event
 
 # Explicit finite-state machine for durable background jobs.
 ALLOWED_JOB_TRANSITIONS: dict[str, frozenset[str]] = {
@@ -247,9 +248,29 @@ def fail_job(
     if retryable and job.attempt < job.max_attempts and job.cancel_requested_at is None:
         _transition(job, "queued")
         job.available_at = now + timedelta(seconds=_backoff_seconds(job.attempt))
+        event_type = "job.retry_scheduled"
     else:
         _transition(job, "failed")
         job.finished_at = now
+        event_type = "job.failed"
+    record_audit_event(
+        db,
+        event_type=event_type,
+        resource_type="processing_job",
+        workspace_id=job.workspace_id,
+        actor_type="system",
+        outcome="failed",
+        resource_id=job.id,
+        metadata={
+            "stage": job.stage,
+            "attempt": job.attempt,
+            "max_attempts": job.max_attempts,
+            "error_code": job.error_code,
+            "retryable": retryable,
+            "resulting_status": job.status,
+            "meeting_id": str(job.meeting_id),
+        },
+    )
     db.flush()
     return job
 
@@ -369,6 +390,23 @@ def recover_stale_leases(db: Session) -> list[ProcessingJob]:
         else:
             _transition(job, "failed")
             job.finished_at = now
+        record_audit_event(
+            db,
+            event_type="job.lease_recovered",
+            resource_type="processing_job",
+            workspace_id=job.workspace_id,
+            actor_type="system",
+            outcome="failed",
+            resource_id=job.id,
+            metadata={
+                "stage": job.stage,
+                "attempt": job.attempt,
+                "max_attempts": job.max_attempts,
+                "error_code": "lease_expired",
+                "resulting_status": job.status,
+                "meeting_id": str(job.meeting_id),
+            },
+        )
         recovered.append(job)
 
     db.flush()

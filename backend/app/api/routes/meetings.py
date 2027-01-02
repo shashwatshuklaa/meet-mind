@@ -138,28 +138,47 @@ def update_meeting(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
     )
     fields_set = payload.model_fields_set
+    changed_fields: list[str] = []
+    previous_status = meeting.status
     if "title" in fields_set and payload.title is not None:
-        meeting.title = payload.title.strip()
+        new_title = payload.title.strip()
+        if new_title != meeting.title:
+            meeting.title = new_title
+            changed_fields.append("title")
     if "description" in fields_set:
-        meeting.description = payload.description.strip() if payload.description else None
+        new_desc = payload.description.strip() if payload.description else None
+        if new_desc != meeting.description:
+            meeting.description = new_desc
+            changed_fields.append("description")
     if "language" in fields_set and payload.language is not None:
-        meeting.language = payload.language.strip().lower()
-    if "recorded_at" in fields_set:
+        new_lang = payload.language.strip().lower()
+        if new_lang != meeting.language:
+            meeting.language = new_lang
+            changed_fields.append("language")
+    if "recorded_at" in fields_set and payload.recorded_at != meeting.recorded_at:
         meeting.recorded_at = payload.recorded_at
-    if "status" in fields_set and payload.status is not None:
+        changed_fields.append("recorded_at")
+    if "status" in fields_set and payload.status is not None and payload.status != meeting.status:
         meeting.status = payload.status
+        changed_fields.append("status")
 
-    record_audit_event(
-        db,
-        event_type="meeting.updated",
-        resource_type="meeting",
-        workspace_id=workspace.id,
-        actor_id=auth.user.id,
-        resource_id=meeting.id,
-        ip_address=get_client_ip(request),
-    )
-    db.commit()
-    db.refresh(meeting)
+    if changed_fields:
+        meta: dict[str, object] = {"changed_fields": changed_fields}
+        if "status" in changed_fields:
+            meta["previous_status"] = previous_status
+            meta["new_status"] = meeting.status
+        record_audit_event(
+            db,
+            event_type="meeting.updated",
+            resource_type="meeting",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=meeting.id,
+            ip_address=get_client_ip(request),
+            metadata=meta,
+        )
+        db.commit()
+        db.refresh(meeting)
     return MeetingResponse.model_validate(meeting)
 
 
@@ -228,10 +247,11 @@ def list_participants(
 def add_participant(
     meeting_id: uuid.UUID,
     payload: ParticipantCreateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> ParticipantResponse:
-    meeting, _, _ = require_meeting_access(
+    meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
     )
     participant = Participant(
@@ -241,6 +261,21 @@ def add_participant(
         role_label=payload.role_label.strip() if payload.role_label else None,
     )
     db.add(participant)
+    db.flush()
+    record_audit_event(
+        db,
+        event_type="participant.added",
+        resource_type="participant",
+        workspace_id=workspace.id,
+        actor_id=auth.user.id,
+        resource_id=participant.id,
+        ip_address=get_client_ip(request),
+        metadata={
+            "meeting_id": str(meeting.id),
+            "has_email": bool(payload.email),
+            "has_role_label": bool(participant.role_label),
+        },
+    )
     db.commit()
     db.refresh(participant)
     return ParticipantResponse.model_validate(participant)
@@ -254,10 +289,11 @@ def update_participant(
     meeting_id: uuid.UUID,
     participant_id: uuid.UUID,
     payload: ParticipantUpdateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> ParticipantResponse:
-    meeting, _, _ = require_meeting_access(
+    meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
     )
     participant = db.execute(
@@ -274,14 +310,33 @@ def update_participant(
         )
 
     fields_set = payload.model_fields_set
+    changed_fields: list[str] = []
     if "display_name" in fields_set and payload.display_name is not None:
-        participant.display_name = payload.display_name.strip()
-    if "email" in fields_set:
+        new_name = payload.display_name.strip()
+        if new_name != participant.display_name:
+            participant.display_name = new_name
+            changed_fields.append("display_name")
+    if "email" in fields_set and payload.email != participant.email:
         participant.email = payload.email
+        changed_fields.append("email")
     if "role_label" in fields_set:
-        participant.role_label = payload.role_label.strip() if payload.role_label else None
-    db.commit()
-    db.refresh(participant)
+        new_label = payload.role_label.strip() if payload.role_label else None
+        if new_label != participant.role_label:
+            participant.role_label = new_label
+            changed_fields.append("role_label")
+    if changed_fields:
+        record_audit_event(
+            db,
+            event_type="participant.updated",
+            resource_type="participant",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=participant.id,
+            ip_address=get_client_ip(request),
+            metadata={"meeting_id": str(meeting.id), "changed_fields": changed_fields},
+        )
+        db.commit()
+        db.refresh(participant)
     return ParticipantResponse.model_validate(participant)
 
 
@@ -292,10 +347,11 @@ def update_participant(
 def delete_participant(
     meeting_id: uuid.UUID,
     participant_id: uuid.UUID,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> None:
-    meeting, _, _ = require_meeting_access(
+    meeting, workspace, _ = require_meeting_access(
         db, meeting_id=meeting_id, user_id=auth.user.id, min_role="editor"
     )
     participant = db.execute(
@@ -310,5 +366,15 @@ def delete_participant(
             code="participant_not_found",
             message="Participant not found.",
         )
+    record_audit_event(
+        db,
+        event_type="participant.removed",
+        resource_type="participant",
+        workspace_id=workspace.id,
+        actor_id=auth.user.id,
+        resource_id=participant.id,
+        ip_address=get_client_ip(request),
+        metadata={"meeting_id": str(meeting.id)},
+    )
     db.delete(participant)
     db.commit()

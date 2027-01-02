@@ -264,9 +264,10 @@ def update_transcript_segment(
 
     # Preserve immutable raw_text; only update display_text.
     new_text = payload.display_text.strip()
+    old_length = len(segment.display_text)
     changed = segment.display_text != new_text
-    segment.display_text = new_text
     if changed:
+        segment.display_text = new_text
         db.flush()
         invalidate_on_segment_edit(
             db,
@@ -279,15 +280,21 @@ def update_transcript_segment(
             max_attempts=settings.job_default_max_attempts,
             actor_id=auth.user.id,
         )
-    record_audit_event(
-        db,
-        event_type="transcript.segment_edited",
-        resource_type="transcript_segment",
-        workspace_id=workspace.id,
-        actor_id=auth.user.id,
-        resource_id=segment.id,
-        ip_address=get_client_ip(request),
-    )
-    db.commit()
-    db.refresh(segment)
+        record_audit_event(
+            db,
+            event_type="transcript.segment_edited",
+            resource_type="transcript_segment",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            resource_id=segment.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "meeting_id": str(meeting.id),
+                "transcript_id": str(segment.transcript_id),
+                "changed_fields": ["display_text"],
+                "text_length_delta": len(new_text) - old_length,
+            },
+        )
+        db.commit()
+        db.refresh(segment)
     return _serialize_segment(segment)

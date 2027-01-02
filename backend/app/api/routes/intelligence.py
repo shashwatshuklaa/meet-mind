@@ -328,6 +328,7 @@ def update_summary(
     meeting_id: uuid.UUID,
     summary_id: uuid.UUID,
     payload: SummaryUpdateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> MeetingSummaryResponse:
@@ -354,43 +355,43 @@ def update_summary(
         "verification_flags": list(summary.verification_flags),
         "review_status": summary.review_status,
     }
-    changed = False
+    changed_fields: list[str] = []
     fields = payload.model_fields_set
     if "overview" in fields and payload.overview is not None:
         cleaned = payload.overview.strip()
         if cleaned != summary.overview:
             summary.overview = cleaned
-            changed = True
+            changed_fields.append("overview")
     if (
         "discussion_topics" in fields
         and payload.discussion_topics is not None
         and payload.discussion_topics != summary.discussion_topics
     ):
         summary.discussion_topics = payload.discussion_topics
-        changed = True
+        changed_fields.append("discussion_topics")
     if (
         "key_takeaways" in fields
         and payload.key_takeaways is not None
         and payload.key_takeaways != summary.key_takeaways
     ):
         summary.key_takeaways = payload.key_takeaways
-        changed = True
+        changed_fields.append("key_takeaways")
     if (
         "unresolved_questions" in fields
         and payload.unresolved_questions is not None
         and payload.unresolved_questions != summary.unresolved_questions
     ):
         summary.unresolved_questions = payload.unresolved_questions
-        changed = True
+        changed_fields.append("unresolved_questions")
     if (
         "key_outcomes" in fields
         and payload.key_outcomes is not None
         and payload.key_outcomes != summary.key_outcomes
     ):
         summary.key_outcomes = payload.key_outcomes
-        changed = True
+        changed_fields.append("key_outcomes")
 
-    if changed:
+    if changed_fields:
         run_flags = (
             db.execute(
                 select(ExtractionRun.transcript_flags).where(
@@ -440,6 +441,26 @@ def update_summary(
                 note=payload.note,
             )
         )
+        record_audit_event(
+            db,
+            event_type="intelligence.summary_edited",
+            resource_type="meeting_summary",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            actor_type="user",
+            outcome="succeeded",
+            resource_id=summary.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "meeting_id": str(meeting.id),
+                "changed_fields": changed_fields,
+                "previous_verification_status": prev["verification_status"],
+                "verification_status": summary.verification_status,
+                "previous_review_status": prev["review_status"],
+                "review_status": summary.review_status,
+                "has_note": bool(payload.note),
+            },
+        )
         db.commit()
         db.refresh(summary)
     return MeetingSummaryResponse.model_validate(summary)
@@ -453,6 +474,7 @@ def review_summary(
     meeting_id: uuid.UUID,
     summary_id: uuid.UUID,
     payload: ReviewActionRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> MeetingSummaryResponse:
@@ -487,6 +509,25 @@ def review_summary(
             note=payload.note,
         )
     )
+    record_audit_event(
+        db,
+        event_type="intelligence.summary_reviewed",
+        resource_type="meeting_summary",
+        workspace_id=workspace.id,
+        actor_id=auth.user.id,
+        actor_type="user",
+        outcome="succeeded",
+        resource_id=summary.id,
+        ip_address=get_client_ip(request),
+        metadata={
+            "meeting_id": str(meeting.id),
+            "action": payload.action,
+            "previous_review_status": prev["review_status"],
+            "new_review_status": summary.review_status,
+            "verification_status": summary.verification_status,
+            "has_note": bool(payload.note),
+        },
+    )
     db.commit()
     db.refresh(summary)
     return MeetingSummaryResponse.model_validate(summary)
@@ -500,6 +541,7 @@ def update_decision(
     meeting_id: uuid.UUID,
     decision_id: uuid.UUID,
     payload: DecisionUpdateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> DecisionResponse:
@@ -526,23 +568,23 @@ def update_decision(
         "verification_flags": list(decision.verification_flags),
         "review_status": decision.review_status,
     }
-    changed = False
+    changed_fields: list[str] = []
     fields = payload.model_fields_set
     if "statement" in fields and payload.statement is not None:
         cleaned = payload.statement.strip()
         if cleaned != decision.statement:
             decision.statement = cleaned
-            changed = True
+            changed_fields.append("statement")
     if "context" in fields:
         new_ctx = payload.context.strip() if payload.context else None
         if new_ctx != decision.context:
             decision.context = new_ctx
-            changed = True
+            changed_fields.append("context")
     if "kind" in fields and payload.kind is not None and payload.kind != decision.kind:
         decision.kind = payload.kind
-        changed = True
+        changed_fields.append("kind")
 
-    if changed:
+    if changed_fields:
         prev_ver: VerificationStatus = decision.verification_status  # type: ignore[assignment]
         reverified = reverify_decision(
             kind=decision.kind,  # type: ignore[arg-type]
@@ -580,6 +622,26 @@ def update_decision(
                 note=payload.note,
             )
         )
+        record_audit_event(
+            db,
+            event_type="intelligence.decision_edited",
+            resource_type="decision",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            actor_type="user",
+            outcome="succeeded",
+            resource_id=decision.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "meeting_id": str(meeting.id),
+                "changed_fields": changed_fields,
+                "previous_verification_status": prev["verification_status"],
+                "verification_status": decision.verification_status,
+                "previous_review_status": prev["review_status"],
+                "review_status": decision.review_status,
+                "has_note": bool(payload.note),
+            },
+        )
         db.commit()
         db.refresh(decision)
     return DecisionResponse.model_validate(decision)
@@ -593,6 +655,7 @@ def review_decision(
     meeting_id: uuid.UUID,
     decision_id: uuid.UUID,
     payload: ReviewActionRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> DecisionResponse:
@@ -629,6 +692,25 @@ def review_decision(
             note=payload.note,
         )
     )
+    record_audit_event(
+        db,
+        event_type="intelligence.decision_reviewed",
+        resource_type="decision",
+        workspace_id=workspace.id,
+        actor_id=auth.user.id,
+        actor_type="user",
+        outcome="succeeded",
+        resource_id=decision.id,
+        ip_address=get_client_ip(request),
+        metadata={
+            "meeting_id": str(meeting.id),
+            "action": payload.action,
+            "previous_review_status": prev["review_status"],
+            "new_review_status": decision.review_status,
+            "verification_status": decision.verification_status,
+            "has_note": bool(payload.note),
+        },
+    )
     db.commit()
     db.refresh(decision)
     return DecisionResponse.model_validate(decision)
@@ -642,6 +724,7 @@ def update_action_item(
     meeting_id: uuid.UUID,
     action_id: uuid.UUID,
     payload: ActionItemUpdateRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> ActionItemResponse:
@@ -671,13 +754,13 @@ def update_action_item(
         "verification_flags": list(action_item.verification_flags),
         "review_status": action_item.review_status,
     }
-    changed = False
+    changed_fields: list[str] = []
     fields = payload.model_fields_set
     if "task" in fields and payload.task is not None:
         cleaned_task = payload.task.strip()
         if cleaned_task != action_item.task:
             action_item.task = cleaned_task
-            changed = True
+            changed_fields.append("task")
     if "owner_raw" in fields:
         new_owner = payload.owner_raw.strip() if payload.owner_raw else None
         if new_owner != action_item.owner_raw:
@@ -694,22 +777,22 @@ def update_action_item(
                     .limit(1)
                 ).scalar_one_or_none()
                 action_item.owner_participant_id = matched_pid
-            changed = True
+            changed_fields.append("owner_raw")
     if "deadline_raw" in fields:
         new_deadline = payload.deadline_raw.strip() if payload.deadline_raw else None
         if new_deadline != action_item.deadline_raw:
             action_item.deadline_raw = new_deadline
-            changed = True
+            changed_fields.append("deadline_raw")
     if (
         "assignment_status" in fields
         and payload.assignment_status is not None
         and payload.assignment_status != action_item.assignment_status
     ):
         action_item.assignment_status = payload.assignment_status
-        changed = True
+        changed_fields.append("assignment_status")
 
     action_item.executable = False  # Server-locked non-executable safety invariant.
-    if changed:
+    if changed_fields:
         prev_ver: VerificationStatus = action_item.verification_status  # type: ignore[assignment]
         reverified = reverify_action_item(
             task=action_item.task,
@@ -749,6 +832,27 @@ def update_action_item(
                 note=payload.note,
             )
         )
+        record_audit_event(
+            db,
+            event_type="intelligence.action_item_edited",
+            resource_type="action_item",
+            workspace_id=workspace.id,
+            actor_id=auth.user.id,
+            actor_type="user",
+            outcome="succeeded",
+            resource_id=action_item.id,
+            ip_address=get_client_ip(request),
+            metadata={
+                "meeting_id": str(meeting.id),
+                "changed_fields": changed_fields,
+                "previous_verification_status": prev["verification_status"],
+                "verification_status": action_item.verification_status,
+                "previous_review_status": prev["review_status"],
+                "review_status": action_item.review_status,
+                "executable": False,
+                "has_note": bool(payload.note),
+            },
+        )
         db.commit()
         db.refresh(action_item)
     return ActionItemResponse.model_validate(action_item)
@@ -762,6 +866,7 @@ def review_action_item(
     meeting_id: uuid.UUID,
     action_id: uuid.UUID,
     payload: ReviewActionRequest,
+    request: Request,
     auth: AuthContext = Depends(require_csrf),
     db: Session = Depends(get_db_session),
 ) -> ActionItemResponse:
@@ -799,6 +904,25 @@ def review_action_item(
             new_state={"review_status": action_item.review_status},
             note=payload.note,
         )
+    )
+    record_audit_event(
+        db,
+        event_type="intelligence.action_item_reviewed",
+        resource_type="action_item",
+        workspace_id=workspace.id,
+        actor_id=auth.user.id,
+        actor_type="user",
+        outcome="succeeded",
+        resource_id=action_item.id,
+        ip_address=get_client_ip(request),
+        metadata={
+            "meeting_id": str(meeting.id),
+            "action": payload.action,
+            "previous_review_status": prev["review_status"],
+            "new_review_status": action_item.review_status,
+            "verification_status": action_item.verification_status,
+            "has_note": bool(payload.note),
+        },
     )
     db.commit()
     db.refresh(action_item)

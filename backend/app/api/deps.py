@@ -15,6 +15,7 @@ from app.db.session import get_db_session
 from app.models.meeting import Meeting
 from app.models.user import User, UserSession
 from app.models.workspace import ROLE_RANK, Membership, Workspace, WorkspaceRole
+from app.services.audit import record_security_audit_event, reset_security_audit_rate_limiter
 from app.services.storage import LocalAudioStorage
 
 # Module-level single-process rate limiters keyed by (scope, max_attempts, window_seconds).
@@ -156,6 +157,7 @@ def reset_auth_rate_limiters() -> None:
     """Clear in-memory rate limiters (used by automated tests)."""
     for limiter in _rate_limiter_cache.values():
         limiter.reset()
+    reset_security_audit_rate_limiter()
 
 
 def get_audio_storage(settings: Settings = Depends(get_settings)) -> LocalAudioStorage:
@@ -230,6 +232,7 @@ def get_auth_context(
 def require_csrf(
     request: Request,
     auth: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
 ) -> AuthContext:
     """Require a valid session-bound CSRF token on mutating cookie requests."""
@@ -238,6 +241,19 @@ def require_csrf(
 
     header_token = request.headers.get(settings.csrf_header_name)
     if not header_token or not constant_time_equals(auth.session.csrf_token_hash, header_token):
+        record_security_audit_event(
+            db,
+            event_type="security.csrf_failed",
+            resource_type="session",
+            rate_limit_key=f"csrf:{auth.user.id}",
+            workspace_id=None,
+            actor_id=auth.user.id,
+            actor_type="user",
+            outcome="denied",
+            resource_id=auth.session.id,
+            ip_address=get_client_ip(request),
+            metadata={"reason": "csrf_validation_failed", "http_method": request.method},
+        )
         raise AppError(
             status_code=403,
             code="csrf_validation_failed",
@@ -272,6 +288,22 @@ def require_workspace_access(
 
     workspace, membership = row
     if ROLE_RANK[membership.role] < ROLE_RANK[min_role]:
+        record_security_audit_event(
+            db,
+            event_type="security.access_denied",
+            resource_type="workspace",
+            rate_limit_key=f"authz:{user_id}:{workspace.id}",
+            workspace_id=workspace.id,
+            actor_id=user_id,
+            actor_type="user",
+            outcome="denied",
+            resource_id=workspace.id,
+            metadata={
+                "reason": "insufficient_permissions",
+                "required_role": min_role,
+                "actual_role": membership.role,
+            },
+        )
         raise AppError(
             status_code=403,
             code="insufficient_permissions",
@@ -307,6 +339,22 @@ def require_meeting_access(
 
     meeting, workspace, membership = row
     if ROLE_RANK[membership.role] < ROLE_RANK[min_role]:
+        record_security_audit_event(
+            db,
+            event_type="security.access_denied",
+            resource_type="meeting",
+            rate_limit_key=f"authz:{user_id}:{workspace.id}",
+            workspace_id=workspace.id,
+            actor_id=user_id,
+            actor_type="user",
+            outcome="denied",
+            resource_id=meeting.id,
+            metadata={
+                "reason": "insufficient_permissions",
+                "required_role": min_role,
+                "actual_role": membership.role,
+            },
+        )
         raise AppError(
             status_code=403,
             code="insufficient_permissions",

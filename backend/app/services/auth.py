@@ -141,6 +141,8 @@ def register_user(
         resource_type="user",
         workspace_id=workspace.id,
         actor_id=user.id,
+        actor_type="user",
+        outcome="succeeded",
         resource_id=user.id,
         ip_address=ip_address,
     )
@@ -168,6 +170,8 @@ def authenticate_user(
             db,
             event_type="auth.login_failed",
             resource_type="user",
+            actor_type="anonymous",
+            outcome="failed",
             ip_address=ip_address,
             metadata={"reason": "invalid_credentials"},
         )
@@ -184,6 +188,8 @@ def authenticate_user(
             event_type="auth.login_failed",
             resource_type="user",
             actor_id=user.id,
+            actor_type="user",
+            outcome="failed",
             resource_id=user.id,
             ip_address=ip_address,
             metadata={"reason": "disabled" if user.disabled_at else "invalid_credentials"},
@@ -210,6 +216,8 @@ def authenticate_user(
         event_type="auth.login_succeeded",
         resource_type="session",
         actor_id=user.id,
+        actor_type="user",
+        outcome="succeeded",
         resource_id=issued.session.id,
         ip_address=ip_address,
     )
@@ -232,15 +240,32 @@ def revoke_session(
             event_type="auth.logout",
             resource_type="session",
             actor_id=user_session.user_id,
+            actor_type="user",
+            outcome="succeeded",
             resource_id=user_session.id,
             ip_address=ip_address,
         )
         db.commit()
 
 
-def rotate_csrf_token(db: Session, *, user_session: UserSession) -> str:
+def rotate_csrf_token(
+    db: Session,
+    *,
+    user_session: UserSession,
+    ip_address: str | None = None,
+) -> str:
     raw_csrf = generate_opaque_token(32)
     user_session.csrf_token_hash = hash_token(raw_csrf)
     user_session.last_seen_at = utcnow()
+    record_audit_event(
+        db,
+        event_type="auth.csrf_rotated",
+        resource_type="session",
+        actor_id=user_session.user_id,
+        actor_type="user",
+        outcome="succeeded",
+        resource_id=user_session.id,
+        ip_address=ip_address,
+    )
     db.commit()
     return raw_csrf

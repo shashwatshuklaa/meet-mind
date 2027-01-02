@@ -704,6 +704,21 @@ def execute_embed_stage(
                         embedding_version=embedding_version,
                         status="stale",
                     )
+                    record_audit_event(
+                        db,
+                        event_type="job.cancelled",
+                        resource_type="processing_job",
+                        workspace_id=workspace_id,
+                        actor_type="system",
+                        outcome="succeeded",
+                        resource_id=job_id,
+                        metadata={
+                            "stage": "embed",
+                            "cancel_mode": "worker_finalized",
+                            "completed_batches": batch_idx,
+                            "meeting_id": str(meeting_id),
+                        },
+                    )
                     db.commit()
                     return "cancelled", {"cancelled": True, "completed_batches": batch_idx}
 
@@ -797,6 +812,20 @@ def execute_embed_stage(
                 embedding_model=embedding_model,
                 embedding_version=embedding_version,
                 status="stale",
+            )
+            record_audit_event(
+                db,
+                event_type="job.cancelled",
+                resource_type="processing_job",
+                workspace_id=workspace_id,
+                actor_type="system",
+                outcome="succeeded",
+                resource_id=job_id,
+                metadata={
+                    "stage": "embed",
+                    "cancel_mode": "worker_finalized",
+                    "meeting_id": str(meeting_id),
+                },
             )
             db.commit()
             return "cancelled", {"cancelled": True}
@@ -918,8 +947,12 @@ def execute_embed_stage(
             event_type="search.index_completed",
             resource_type="transcript",
             workspace_id=workspace_id,
+            actor_type="system",
+            outcome="succeeded",
             resource_id=transcript_id,
             metadata={
+                "job_id": str(job_id),
+                "meeting_id": str(meeting_id),
                 "embedding_version": embedding_version,
                 "chunk_count": len(drafts),
                 "embedded_count": embedded_count,

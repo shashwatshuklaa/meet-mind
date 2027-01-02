@@ -312,8 +312,13 @@ def execute_extract_stage(
             event_type="intelligence.extracted",
             resource_type="extraction_run",
             workspace_id=workspace_id,
+            actor_type="system",
+            outcome="succeeded",
+            ai_generated=True,
             resource_id=run_id,
             metadata={
+                "job_id": str(job_id),
+                "meeting_id": str(meeting_id),
                 "status": result.status,
                 "decision_count": len(verified.decisions),
                 "action_item_count": len(verified.action_items),
